@@ -271,7 +271,9 @@ Results: `npm run check` and `npm run build` green. Verified: the Biome rules `s
 - `LICENSE` file (same as Java repo) and `#!/usr/bin/env node` shebang in `src/generator/cli.ts` (bin target; `chmod +x` not needed via npm).
 - **Done when:** `npm run check` green with one dummy test.
 
-### Phase 2: Query module (~0.5 day)
+### Phase 2: Query module (~0.5 day) — **done 2026-11-23**
+
+Results: 28 tests green (`npm run check`, `npm run build`). Deviations / decisions: (1) `src/util/logger.ts` (`Logger`, `consoleLogger`, `silentLogger`, `getDefaultLogger`/`setDefaultLogger`) was created here, not in Phase 4, because index methods and the builder need to warn; the Phase 4 client takes an explicit `logger` option on top. (2) `quoteTerm`: a value that starts **and** ends with `"` (length ≥ 2) is passed through unchanged (Java parity); everything else is wrapped and escaped (B8). A half-quoted value such as `"foo` is now escaped instead of silently producing broken CQL. (3) `defineIndex` uses a `const` generic so `relations: ['all', '=']` in the generated file gives the exact method set; indexes and clauses are frozen. (4) `customIndex` defaults: `sortable: false`, `emptyTerm: true`. (5) Test indexes in `test/helpers/indexes.ts` are copied from the explain fixture until Phase 5 generates `Idx`. (6) Escaped `\"` in a phrase could not be verified live (Alma's phrase tokenizer ignores quotes, so escaped and unescaped give the same hit count); escaping follows the CQL spec.
 
 - `Relation` (`CONTAINS_WORDS: 'all'`, `CONTAINS_PHRASE: '='`, `LESS_THAN: '<'`, `GREATER_THAN: '>'`, `LESS_THAN_OR_EQUAL: '<='`, `GREATER_THAN_OR_EQUAL: '>='`, `EQUAL_TO: '=='`, `NOT_EQUAL_TO: '<>'`), `relationFromOperator(op)`.
 - `Sort` (`ASCENDING: 'sort.ascending'`, `DESCENDING: 'sort.descending'`), `BoolOp` (`AND`, `OR`, `NONE`).
