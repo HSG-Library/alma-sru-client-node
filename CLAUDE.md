@@ -12,7 +12,7 @@ TypeScript/Node port of the Java library in `../alma-sru-client`.
 
 ## Hard constraints
 
-- **Core is runtime-agnostic**: `src/index.ts`, `src/query`, `src/marc`, `src/sru`, `src/client`, `src/util`, `src/generated` must not import `node:*` or use Node globals. Node-only code lives in `src/node`, `src/excel`, `src/generator`.
+- **Node-only library** (Node 26; browser/C2 out of scope). Core dirs `src/index.ts`, `src/query`, `src/marc`, `src/sru`, `src/client`, `src/util`, `src/generated` must not import `node:*` (enforced by Biome `noRestrictedImports`); Node-only code lives in `src/node`, `src/excel`, `src/generator`.
 - **Erasable TypeScript only** (`erasableSyntaxOnly`): no `enum`, no `namespace`, no constructor parameter properties. Use `as const` objects + union types.
 - Relative imports use the `.ts` extension.
 - ESM only.
@@ -26,13 +26,13 @@ TypeScript/Node port of the Java library in `../alma-sru-client`.
 
 - `../alma-sru-client`: Java source, tests and fixtures (`src/test/resources`).
 - `../sru-scripts`: consumer C1 (real-life script usage).
-- `../alma-bib-hierarchy`: consumer C2 (Ex Libris Cloud App, Angular 18, TS 5.5, browser).
+- `../alma-bib-hierarchy`: consumer C2 (Ex Libris Cloud App, browser): out of scope, at most a fixture source.
 
 ## Commands (available after Phase 1)
 
-- `npm run check`: typecheck (Node + browser config) + lint + tests. Must be green at the end of each phase.
+- `npm run check`: typecheck + lint + tests. Must be green at the end of each phase.
 - `npm test`, `npm run build`, `npm run test:consumers`, `npm run gen:idx`.
-- Run a TS file directly: `node path/to/file.ts` (Node ≥ 24).
+- Run a TS file directly: `node path/to/file.ts` (Node 26; `engines` ≥ 26).
 
 ## SRU endpoints (public, no auth)
 
