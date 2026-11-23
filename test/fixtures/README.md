@@ -13,7 +13,7 @@ Captured in Phase 0 on 2026-11-23. All tests using these run offline.
 | `use-cases/linking-fields.xml` | record with 773/776/800/810/811/830 `$w` and several 035 `$a` incl. `(EXLNZ-41SLSP_NETWORK)…` | synthetic |
 | `use-cases/local-tags.xml` | record with `AVA`, `AVE`, 852, 990 (`$b iCapture`), 502 `$o`, `&amp;` / `&lt;` / `&quot;` in text, 856 URL with `&amp;` | synthetic |
 | `use-cases/analytical.xml` | leader position 7 = `a`, 773 `$w` | synthetic |
-| `use-cases/count-only.xml` | `maximumRecords=0` response | live, HSG |
+| `use-cases/count-only.xml` | `maximumRecords=0` response; request was `alma.title all "steuer"`, `maximumRecords=0&startRecord=1` | live, HSG |
 | `use-cases/diagnostics.xml` | diagnostics response (unknown index, uri `200801`) | live, HSG |
 | `use-cases/paging-limit.xml` | diagnostics response when paging past 10000 (uri `200835`) | live, NZ |
 | `use-cases/edge-cases.xlsx` | see below | generated (zip + hand-written OOXML, inline strings) |
@@ -44,7 +44,7 @@ Endpoints: HSG IZ `https://slsp-hsg.alma.exlibrisgroup.com/view/sru/41SLSP_HSG`,
 
 ### 1. Query encoding: Alma decodes the `query` parameter twice (contradicts plan B2)
 
-The Java double encoding (`%2520` on the wire) is **correct**, not a bug. Alma (the `/view/sru` front) URL-decodes the query once more after the servlet container. Single encoding corrupts any `%` or `+` in a term:
+The Java double encoding (`%2520` on the wire) is **correct**, not a bug. Alma (the `/view/sru` front) URL-decodes the query once more after the servlet container. Single encoding corrupts any `%` (proven) and presumably `+` (not proven, see below) in a term:
 
 | CQL | single-encoded | double-encoded |
 |---|---|---|
@@ -83,5 +83,5 @@ Diagnostic: HTTP 200, `uri` `200835`, message `The results are limited to the fi
 
 ## Index naming (derivation)
 
-Java `CodeGenerator.toClassName`: replace `([a-z])_([a-z])` by the first letter plus the uppercased second letter (non-overlapping), strip one leading and one trailing `_`, capitalize; on collision append `0`, `1`, … ; the `Idx` accessor is the uncapitalized result. Digits after `_` stay (`other_system_number_active_035` → `otherSystemNumberActive_035`). Result for the HSG explain: 452 names, **no duplicates**, one reserved word: `interface`. All consumer-used names are present: `mmsId`, `otherSystemNumber`, `otherSystemNumberActive_035`, `creator`, `subjects`, `title`, `localField_990`, `mainPubDate`, `mmsMaterialType`, `inventoryNumber`, `inventoryDate`.
+Java `CodeGenerator.toClassName`: replace `([a-z])_([a-z])` by the first letter plus the uppercased second letter (non-overlapping), strip one leading and one trailing `_`, capitalize; on collision append `0`, `1`, … ; the `Idx` accessor is the uncapitalized result. Digits after `_` stay (`other_system_number_active_035` → `otherSystemNumberActive_035`). The list was derived by a Python port of this rule, **not** by running the Java generator (the Java build is broken); Phase 5 re-derives it from the Java source. Underscores stay when followed by a digit or an uppercase letter: 49 of the 452 names contain one (`localField_990`, `current_Library`, `holding_Note`, `portfolio_POLineID`, …). Result for the HSG explain: 452 names, **no duplicates**, one reserved word: `interface`. All consumer-used names are present: `mmsId`, `otherSystemNumber`, `otherSystemNumberActive_035`, `creator`, `subjects`, `title`, `localField_990`, `mainPubDate`, `mmsMaterialType`, `inventoryNumber`, `inventoryDate`.
 Indexes with a `sort` attribute: 11.
