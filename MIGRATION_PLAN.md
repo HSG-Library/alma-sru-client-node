@@ -284,7 +284,9 @@ Results: 28 tests green (`npm run check`, `npm run build`). Deviations / decisio
 - `SruQueryBuilder`: `create()` / `create(clause)`, `add`, `and`, `or`, `sort` (warn + ignore if not sortable), `build()` pure (§12 B10), returns `SruQuery { cql }` raw (§12 B2).
 - Tests: port `SruQueryBuilderTest` (2 cases, expected strings decoded; plus assert `encodeURIComponent(cql)` equals the old Java builder string; the client's second encoding is tested in Phase 4), U2 (empty builder + loop), U3 (conditional add), escaping, sort ignore, `customIndex`.
 
-### Phase 3: MARC model, parser, serializer (~1 day)
+### Phase 3: MARC model, parser, serializer (~1 day) — **done 2026-11-23**
+
+Results: 92 tests green in total, line coverage 98% (`npm run test:coverage`). Deviations / findings: (1) **B15 (new, see §12): the Java `Leader` reads every position from 08 on one character too early**; the TS `Leader` follows the MARC 21 standard and adds `typeOfControl` (pos. 08); `LeaderTest` was ported with the corrected expectations plus a real-leader test. (2) **fast-xml-parser does not decode numeric character references** (`&#233;`, `&#xE9;`) with default options, and `htmlEntities: true` would also decode non-XML HTML entities (`&nbsp;`); the central parser therefore passes its own single-pass `entityDecoder` (five predefined entities + numeric references; unknown entities stay). (3) The central parser lives in `src/util/xml.ts` (not `marc/parse.ts`) because Phase 4 (`response.ts`) and Phase 5 (`explain.ts`) reuse it; its `isArray` list is extended there when needed. (4) `parseMarcRecord` throws if the document has no MARC record; the SRU wrapper `record` is told apart from a MARC `record` by its children (`leader` / `controlfield` / `datafield`), so a completely empty `<record/>` is ignored. (5) Blank or missing indicator attributes are normalized to `' '` when parsing. (6) Serialization writes attributes as `tag ind1 ind2` and also escapes `\r` (as `&#13;`, otherwise parsers normalize it away). (7) `MarcRecord.addControlField` was added (the parser needs it; symmetric to `addDataField`). (8) Child objects detach themselves via a callback; `parent` is `undefined` after `remove()`. (9) The 10-record fixture `example-data-10-records.xml` was renamed (it was misnamed `-20-`; `numberOfRecords` is 20, the page has 10 records). (10) The control-fields-first assumption (risk table) holds for all 147 fixture records; the test asserts it, so `preserveOrder` is not needed.
 
 - No `node:*` imports (enforced by Biome, see D16).
 - `parse.ts` (`fast-xml-parser`), mandatory options:
@@ -372,7 +374,7 @@ Goal: prove every use case in §1 is served, without porting consumers.
 
 - `README.md`: all Java examples rewritten; sections for scripts (Node), entry points table, installing without npm registry (§10), generating an index for your institution, `customIndex`.
 - `DEV.md`: setup, commands, regenerate index, release, dependency updates, erasable-syntax rule, local co-development with `npm link` + `--conditions=source` (§10.2).
-- `CHANGELOG.md` `1.0.0` with "Changes vs Java version" (§12 + API renames, incl. `Idx.x()` → `Idx.x` with the porting regex).
+- `CHANGELOG.md` `1.0.0` with "Changes vs Java version" (§12, incl. B15 `Leader` positions, + API renames, incl. `Idx.x()` → `Idx.x` with the porting regex).
 
 ### Phase 9: CI and release (~0.5 day)
 
@@ -544,3 +546,4 @@ If yes → publish to npm (`@hsg-library/alma-sru-client`, trusted publishing); 
 | B12 | New `HttpClient` per request, no timeout | `SruQueryClient.call` | shared `fetch`, timeout, retry, abort |
 | B13 | Build requires network (live explain at `generate-sources`) | `pom.xml` | generated file committed; optional scheduled regeneration PR |
 | B14 | `ExcelInputHelper` crashes when a row lacks the requested cell (noted in C1 `GetNzMmsId`) | `ExcelInputHelper.loadColumnWithFilter` | missing cell → `''`, one entry per row |
+| B15 | `Leader` getters for positions 08-23 read one character too early (its "indicator count" is position 09, "subfield code count" position 10, ...; position 08 has no getter). Tests passed only because of equal digits in real leaders; `getBibliographicLevel` (07, used by U7) is correct | `Leader` | positions as in MARC 21; new `typeOfControl` (08); CHANGELOG note (Phase 8) |

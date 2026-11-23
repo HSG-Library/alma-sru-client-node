@@ -1,5 +1,14 @@
 export const VERSION = '0.0.0';
 
+export { ControlField } from './marc/control-field.ts';
+export { DataField } from './marc/data-field.ts';
+export { LEADER_LENGTH, Leader } from './marc/leader.ts';
+export type { Indicators } from './marc/marc-record.ts';
+export { MarcRecord } from './marc/marc-record.ts';
+export { parseMarcRecord, parseMarcRecords } from './marc/parse.ts';
+export type { SerializeOptions } from './marc/serialize.ts';
+export { escapeXml, MARC_NAMESPACE, serializeRecord } from './marc/serialize.ts';
+export { SubField } from './marc/sub-field.ts';
 export { BoolOp } from './query/bool-op.ts';
 export { Clause } from './query/clause.ts';
 export { quoteTerm } from './query/cql.ts';

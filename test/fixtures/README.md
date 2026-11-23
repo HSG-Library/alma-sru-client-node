@@ -17,7 +17,7 @@ Captured in Phase 0 on 2026-11-23. All tests using these run offline.
 | `use-cases/diagnostics.xml` | diagnostics response (unknown index, uri `200801`) | live, HSG |
 | `use-cases/paging-limit.xml` | diagnostics response when paging past 10000 (uri `200835`) | live, NZ |
 | `use-cases/edge-cases.xlsx` | see below | generated (zip + hand-written OOXML, inline strings) |
-| `use-cases/example-data-20-records.xml` | realistic 20-record page | copied from `../alma-bib-hierarchy/example-data.xml` |
+| `use-cases/example-data-10-records.xml` | realistic page: 10 records of `numberOfRecords=20` | copied from `../alma-bib-hierarchy/example-data.xml` |
 
 Synthetic records use made-up MMS IDs (`9910000000000001xx`), not real data.
 
