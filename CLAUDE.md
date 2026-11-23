@@ -1,7 +1,7 @@
 # alma-sru-client (TypeScript)
 
 TypeScript/Node port of the Java library in `../alma-sru-client`.
-**Source of truth: `MIGRATION_PLAN.md`.** Read it before doing anything. Work phase by phase (§5).
+**Source of truth: `MIGRATION_PLAN.md`.** Read it before doing anything (current status is at its top). Work phase by phase (§5).
 
 ## Working rules
 

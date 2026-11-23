@@ -1,5 +1,7 @@
 # Migration Plan: alma-sru-client (Java) → TypeScript
 
+**Status (2026-11-23): Phases 0–3 done and committed; next: Phase 4 (SRU layer and client).** Each finished phase heading carries a results / deviations note; read those before starting the next phase.
+
 Source: `../alma-sru-client` (Java 17, Maven, latest tag `0.3.0`, last commit 2024-06-25)
 Target: this directory (`alma-sru-client-ts`)
 Status of source: **build currently broken**. The index generator fails on Alma index `interface` (Java keyword):
@@ -108,7 +110,7 @@ alma-sru-client-ts/
 │  ├─ marc/                   # marc-record, data-field, sub-field, control-field, leader, parse, serialize
 │  ├─ sru/                    # params, url (buildSearchUrl, buildExplainUrl), response (parseSearchResponse), errors
 │  ├─ client/                 # http (fetch, timeout, retry, signal), sru-client (builders)
-│  ├─ util/                   # logger, concurrency (mapConcurrent)
+│  ├─ util/                   # logger, xml (central parser config), concurrency (mapConcurrent, Phase 4)
 │  ├─ generated/idx.ts        # entry "./idx"     HSG default index list (committed)
 │  ├─ node/                   # entry "./node"    Node-only: xml-output (fs)
 │  ├─ excel/                  # entry "./excel"   Node-only: excel helpers + script helpers (U16)
@@ -311,6 +313,8 @@ Layer 1 (pure):
 - `url.ts`: `buildSearchUrl(base, query, { startRecord = 1, maximumRecords = 50, recordSchema = 'marcxml', version = '1.2' }): string` building the query string by hand with `encodeURIComponent` (not `URLSearchParams`). The `query` value is **encoded twice** (`encodeURIComponent(encodeURIComponent(cql))`), because Alma decodes it twice (§12 B2, Phase 0 result); all other parameters are encoded once. `maximumRecords` clamped to **0..50** with warning (0 = count only; cheap, used by `getNumberOfRecords`). `buildExplainUrl(base, version?)`.
 - `response.ts`: `parseSearchResponse(xml): { numberOfRecords, nextRecordPosition?, records: MarcRecord[], diagnostics: Diagnostic[] }` (diagnostic responses have no `numberOfRecords` → `0`; diagnostics come with HTTP 200; `Diagnostic { uri, message, details? }`); `assertNoDiagnostics(resp)` / throwing variant `parseSearchResponseOrThrow` → `SruDiagnosticError` (§12 B5). Records parsed only for `marcxml`.
 - `errors.ts`: `SruHttpError { status, url, body }`, `SruDiagnosticError { url?, diagnostics }`, `SruPagingLimitError { limit }` (diagnostic uri `200835`).
+
+`util/concurrency.ts` (U15, was missing from the phase list): `mapConcurrent(items, limit, fn)`: runs `fn` over `Iterable`/array with at most `limit` in flight, returns results in input order, rejects on the first error and starts no new work after it; `limit` ≥ 1 (RangeError otherwise); optional `signal`. Tests incl. ordering, limit respected, error stops scheduling.
 
 Layer 2 (fetch client):
 - `http.ts`: options `{ fetch?, timeoutMs = 30_000, retries = 3, logger?, signal? }`; timeout via `AbortSignal.timeout(timeoutMs)` **per attempt** (not for all retries plus backoff), combined with the caller signal via `AbortSignal.any`; backoff sleeps are abortable by the caller's signal; retry on network error / 429 / 5xx with backoff, honor `Retry-After`; non-2xx after retries → `SruHttpError`. Log `info` per call (parity).
