@@ -1,5 +1,8 @@
 export const VERSION = '0.0.0';
 
+export type { FetchLike, HttpOptions } from './client/http.ts';
+export type { CallOptions, PagingOptions, SruClientOptions, SruPage } from './client/sru-client.ts';
+export { SruClientBuilder, SruQueryClient } from './client/sru-client.ts';
 export { ControlField } from './marc/control-field.ts';
 export { DataField } from './marc/data-field.ts';
 export { LEADER_LENGTH, Leader } from './marc/leader.ts';
@@ -18,5 +21,13 @@ export type { CustomIndexOptions, DefinedIndex, RelationMethods, SruIndex, SruIn
 export { customIndex, defineIndex, RELATION_METHODS } from './query/sru-index.ts';
 export { SruQuery } from './query/sru-query.ts';
 export { SruQueryBuilder } from './query/sru-query-builder.ts';
+export { SruDiagnosticError, SruHttpError, SruPagingLimitError } from './sru/errors.ts';
+export { MAX_PAGE_SIZE, Operation, PAGING_LIMIT, RecordSchema, Version } from './sru/params.ts';
+export type { Diagnostic, ParseOptions, SearchResponse } from './sru/response.ts';
+export { assertNoDiagnostics, parseSearchResponse, parseSearchResponseOrThrow } from './sru/response.ts';
+export type { SearchUrlOptions } from './sru/url.ts';
+export { buildExplainUrl, buildSearchUrl } from './sru/url.ts';
+export type { MapConcurrentOptions } from './util/concurrency.ts';
+export { mapConcurrent } from './util/concurrency.ts';
 export type { Logger } from './util/logger.ts';
 export { consoleLogger, getDefaultLogger, setDefaultLogger, silentLogger } from './util/logger.ts';

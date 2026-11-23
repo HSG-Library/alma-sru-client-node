@@ -1,6 +1,6 @@
 # Migration Plan: alma-sru-client (Java) → TypeScript
 
-**Status (2026-11-23): Phases 0–3 done and committed; next: Phase 4 (SRU layer and client).** *Update this line in every phase commit.* Each finished phase heading carries a results / deviations note; read those before starting the next phase.
+**Status (2026-11-23): Phases 0–4 done and committed; next: Phase 5 (index generator).** *Update this line in every phase commit.* Each finished phase heading carries a results / deviations note; read those before starting the next phase.
 
 Source: `../alma-sru-client` (Java 17, Maven, latest tag `0.3.0`, last commit 2024-06-25)
 Target: this directory (`alma-sru-client-ts`)
@@ -306,7 +306,9 @@ Results: 92 tests green in total, line coverage 98% (`npm run test:coverage`). D
 - `serialize.ts`: escape `& < > "` exactly once (U10); `xmlns="http://www.loc.gov/MARC21/slim"` on `record`; `pretty` option.
 - Tests: port `MarcRecordTest` (3), `LeaderTest` (18); new: round trip deep-equal, editing pipeline of U9 (remove 035/001/005/AVA, remove parent of `990 $b iCapture`, add `857 $u`, regex-replace `990 $a`) then serialize and re-parse, `&` round trip (`&amp;` in source → `&` in model → `&amp;` once in output), 18-digit ID stays string, U5–U8 on use-case fixtures.
 
-### Phase 4: SRU layer and client (~1 day)
+### Phase 4: SRU layer and client (~1 day) — **done 2026-11-23**
+
+Results: 159 tests green + 1 live smoke test (skipped without `ALMA_SRU_LIVE=1`, run once against HSG: green); `npm run check` and `npm run build` green. Deviations / decisions: (1) `retries` = retries **after** the first attempt (default 3, so up to 4 requests); O2's "3 tries" was read that way; `retries: 0` switches retrying off. Extra option `retryDelayMs` (default 500, doubled per retry, `Retry-After` wins, capped at 60 s) so tests need no fake timers. (2) A timeout on every attempt surfaces as the platform `TimeoutError`, an abort as `signal.reason`; neither is wrapped. (3) `SruQueryClient` configuration uses chainable methods `startRecord(n)`, `maximumRecords(n)`, `recordSchema(s)` (Java style, O1), not properties. (4) `SruPagingLimitError extends SruDiagnosticError` (so `catch (SruDiagnosticError)` still sees it) and carries optional `numberOfRecords`; `url`/`diagnostics` are filled when it comes from a diagnostic. (5) `getAllPages` clamps the page size to the cap on **every** page (`min(50, 10000 - start + 1)`), not only on the opt-in path: with `startRecord=5` the plain pages 5, 55, … would otherwise make the last request cross position 10000 even for a result set of exactly 10000. `startRecord > 10000` without `allowPartial` is sent as is and ends in `SruPagingLimitError` via Alma's 200835. (6) `getAllPages` takes the next start from `nextRecordPosition` and stops if it is missing, `<= start` (loop guard) or `> numberOfRecords`. (7) `getXmlResponse` returns the raw text and does not check diagnostics. (8) The explain URL/`explain()` return raw XML only; parsing is Phase 5. (9) `parseSearchResponse` parses the XML twice (header, then `parseMarcRecords`); fine at 50 records per page. (10) `mapConcurrent` follows the spec above, incl. the U15 test in `test/use-cases/`. Not done: README recipe for query splitting (Phase 9, README).
 
 Layer 1 (pure):
 - `params.ts`: `Operation`, `Version` (`V1_2: '1.2'`), `RecordSchema` (`marcxml`, `dc`, `dcx`, `mods`, `unimarcxml`, `kormarcxml`, `cnmarcxml`, `isohold`).
