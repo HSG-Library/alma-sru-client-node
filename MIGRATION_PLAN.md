@@ -231,7 +231,7 @@ Results and live-check evidence: `test/fixtures/README.md`. **Findings that chan
 
 ### Phase 1: Scaffold (~0.5 day) — **done 2026-11-23**
 
-Results: `npm run check` and `npm run build` green. Verified: the Biome rules `style/noRestrictedImports` (pattern `node:*`) and `style/noRestrictedGlobals` (`process`, `Buffer`) flag violations in the core dirs (probe file, removed); the `source` export condition works through an `npm install <path>` symlink (`node --conditions=source t.ts` runs `src/*.ts` with type stripping, no build; without the condition it needs `dist/`). Choices not in the plan: Biome formats with 2 spaces, single quotes, line width 120; markdown, `.claude`, `test/fixtures` and `src/generated/idx.ts` are excluded from Biome; `src/index.ts` and `src/generator/cli.ts` are placeholders. `npm audit`: 2 moderate (transitive `uuid` via `exceljs` 4.4.0, buffer-bounds issue in v3/v5/v6 with a caller-provided buffer; exceljs uses v4/v8 without it; accepted, see risk table).
+Results: `npm run check` and `npm run build` green. Verified: the Biome rules `style/noRestrictedImports` (pattern `node:*`) and `style/noRestrictedGlobals` (`process`, `Buffer`) flag violations in the core dirs (probe file, removed); the `source` export condition works through an `npm install <path>` symlink (`node --conditions=source t.ts` runs `src/*.ts` with type stripping, no build; without the condition it needs `dist/`). Choices not in the plan: TypeScript **7** (native compiler, `latest` on npm; the plan said `^5.9`; TS has no LTS branches; tried with this config: typecheck, build, `erasableSyntaxOnly` and `.ts` → `.js` import rewriting all work); Biome formats with 2 spaces, single quotes, line width 120; markdown, `.claude`, `test/fixtures` and `src/generated/idx.ts` are excluded from Biome; `src/index.ts` and `src/generator/cli.ts` are placeholders. `npm audit`: 2 moderate (transitive `uuid` via `exceljs` 4.4.0, buffer-bounds issue in v3/v5/v6 with a caller-provided buffer; exceljs uses v4/v8 without it; accepted, see risk table).
 
 - `package.json`:
   ```json
@@ -260,7 +260,7 @@ Results: `npm run check` and `npm run build` green. Verified: the Biome rules `s
       "gen:idx": "node src/generator/cli.ts --url https://slsp-hsg.alma.exlibrisgroup.com/view/sru/41SLSP_HSG --out src/generated/idx.ts"
     },
     "dependencies": { "fast-xml-parser": "^5", "exceljs": "^4" },
-    "devDependencies": { "typescript": "^5.9", "@types/node": "^26", "@biomejs/biome": "^2" }
+    "devDependencies": { "typescript": "^7", "@types/node": "^26", "@biomejs/biome": "^2" }
   }
   ```
   - `source` condition: lets locally linked consumers (`npm link`) run against `src/*.ts` with `node --conditions=source` without building (verified in Phase 1: Node strips types for the symlink's real path outside `node_modules`).
