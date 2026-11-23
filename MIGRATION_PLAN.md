@@ -1,0 +1,579 @@
+# Migration Plan: alma-sru-client (Java) → TypeScript
+
+Source: `../alma-sru-client` (Java 17, Maven, latest tag `0.3.0`, last commit 2024-06-25)
+Target: this directory (`alma-sru-client-ts`)
+Status of source: **build currently broken**. The index generator fails on Alma index `interface` (Java keyword):
+`exec-maven-plugin:3.3.0:java (generate) ... not a valid name: interface`
+
+Scope: this plan covers the migration of **the library only**. Migrating its consumers is out of scope, but the library must be able to serve every one of their use cases (§1) without workarounds.
+
+---
+
+## 0. Goals and non-goals
+
+### Goals
+- Feature parity with the Java library: query builder, SRU client (single / page / all records, explain), MARC record model incl. editing, index code generator, Excel in/out, XML out.
+- Serve all known consumers fully (§1): Node scripts **and** a browser-based Ex Libris Cloud App.
+- Builds and tests run **offline**. No live Alma call at build time.
+- Minimal maintenance: few dependencies, no npm registry publishing (but kept npm-ready).
+- Fix known bugs of the Java version along the way (§12).
+
+### Non-goals
+- New convenience features beyond parity (e.g. batch ID lookup, Excel "enrich" helpers, `record.mmsId` shortcuts). Candidates are collected separately, not here.
+- Fixing or porting the consumer projects themselves.
+- 1:1 port of Java idioms (Creator/Factory inner classes, `equals`/`hashCode`, getters, `Optional`).
+- rxjs or any framework coupling (see D15).
+- Typed models for record schemas other than MARCXML (raw XML stays available, as today).
+
+---
+
+## 1. Consumers and use cases (requirements)
+
+Known consumers:
+- **C1 `sru-scripts`** (`../sru-scripts`): Java scripts using `alma-sru-client 0.3.0` via JitPack; also runs the index generator in its own build. Real-life usage: Excel in → SRU → Excel/XML out, often chained (output of one script is input of the next).
+- **C2 `alma-bib-hierarchy`** (`../alma-bib-hierarchy`): Ex Libris Cloud App, Angular 18, TypeScript 5.5.4, runs **in the browser**, uses Angular `HttpClient` + rxjs. Currently has its own SRU code (`sru-query.ts`, `sru.service.ts`, `sru-response-parsers.service.ts` with XPath). Future consumer.
+- **C3 the library's own `scripts` package** (`FindRootRecords`, `FindRelatedRecords`, `FindSomething`): older copies of C1 scripts. Not ported (see D14), but its use cases are covered by C1.
+
+Use case matrix. Every row must be covered by the library API **and** by at least one test (Phase 7).
+
+| ID | Use case | Consumer (example) | Library capability required |
+|---|---|---|---|
+| U1 | Fetch one record by MMS ID | C1 all Excel scripts (`getRecord`), `HasHoldings` | `getSingleRecord()`; `getAllRecords()` + take first |
+| U2 | Build OR query in a loop from a list, starting from an empty builder | C1 `FindRelatedRecords` (`other_system_number`), C2 (`MMS_IDS`, `OTHER_SYSTEM_NUMBER*`) | `SruQueryBuilder.create()` without clause; first clause's bool op dropped |
+| U3 | Add clauses conditionally after `create(clause)` | C1 `FindRootRecords` (OR `mms_id` only if numeric) | mutable builder (`or`, `and`, `add`) |
+| U4 | Retrieve complete large result sets | C1 `GetAllTitlesFromHSGProfs*` (creator / subjects), `HSGDissImport` | lazy paging `getAllRecords()`; failure must not truncate silently |
+| U5 | Follow linking fields: 773/776/800/810/811/830 `$w`, 035 `$a` | C1 `FindRootRecords`, `FindRelatedRecords`, `GetNzMmsId`; C2 (773/800/810/811/830 `$w`, `$g`, `$q`, `$v`) | `findSubFields(tag, code)` |
+| U6 | Read whole data fields and join all subfields | C1 `GetAllTitles*` (245, 1xx, 7xx), examples | `findDataFields(tag)` → `subFields[].text` |
+| U7 | Read leader positions (bibliographic level) | C1 `GetType`, `GetAllTitles*`; C2 (leader for analytical) | `getLeader()?.bibliographicLevel` |
+| U8 | Query **non-numeric local tags** (`AVE`, `AVA`) and 852 holdings | C1 `GetType`, `HasHoldings`, `HSGDissImport` | `findDataFields('AVE')` etc. work for any tag string |
+| U9 | Edit records: remove data/control fields, remove parent data field of a subfield, add data field + subfield, change subfield text | C1 `HSGDissImport` | mutable model, `remove()`, `parent`, `addDataField`, `addSubField`, `text` setter |
+| U10 | Write edited records grouped into several XML files; `&` etc. escaped exactly once | C1 `HSGDissImport` (`saveSingleFile` per group, comment: escaping "happens on save") | `saveSingleFile(iterable, path)` callable repeatedly; correct XML escaping |
+| U11 | Write records to one file / one file per record | C1 example `BasicQueryWithXMLResult`, C3 `FindSomething` | `saveSingleFile`, `saveEachRecord` |
+| U12 | Read one Excel column (all values / numbers only / custom filter); first sheet | C1 all Excel scripts | `loadColumn`, `loadNumbersColumn`, `loadColumnWithFilter` |
+| U13 | Read **two columns and pair them by row index**; rows with missing cells must not crash and must not shift alignment | C1 `HSGDissImport` (columns A + D), `GetNzMmsId` (comment: helper crashes on missing cell) | `loadColumn` returns one entry per row, `''` for missing cells |
+| U14 | Write Excel rows, and rows with bold lead column from a map; output is input for the next script | C1 `GetNzMmsId` → `FindRootRecords` (column B) | `writeRows`, `writeRowsWithLead`, insertion order kept |
+| U15 | Process many IDs concurrently | C1 3 scripts (`.parallel()`) | exported `mapConcurrent(items, limit, fn)` |
+| U16 | Script skeleton: base URL, input/output file, `getRecord`, read IDs from Excel, write results | C1 implements `SruExcelInputOutputScript` from the library | equivalent helper functions (§3, `alma-sru-client/excel`) |
+| U17 | Different base URLs / hosts for IZ and NZ (`slsp-hsg.alma…/41SLSP_HSG`, `eu03.alma…/41SLSP_NETWORK`) with an index list generated from HSG | C1 | any base URL per client; generated index not bound to a base URL |
+| U18 | Log/inspect the built query | C1 example (`sruQuery.string()`) | `query.cql`, `toString()` |
+| U19 | Fetch one page with custom size | C1 example (`maximumRecords(45).getRecords()`) | `maximumRecords`, `getRecords()` |
+| U20 | Generate the index list for an institution in a consumer project | C1 (`RunGenerator`, Maven exec in build) | generator CLI with output path + import specifier |
+| U21 | **Count-only query** (`maximumRecords=0`) to get `numberOfRecords` | C2 `queryNZRecordCount` and first call of `queryNZ` | `maximumRecords(0)` allowed; `numberOfRecords` exposed |
+| U22 | Own HTTP stack (Angular `HttpClient`, interceptors), parallel page requests computed from `numberOfRecords`, own progress display | C2 `sru.service.ts` | **pure** `buildSearchUrl(...)` + `parseSearchResponse(xml)`; no HTTP needed |
+| U23 | Run in the browser, bundled by Angular CLI, TS 5.5 consumer | C2 | core free of `node:*` imports; `.d.ts` usable by TS 5.5; ES2022 output |
+| U24 | Use only a few indexes without bundling all of them | C2 (3 indexes) | per-index named exports and/or `customIndex(set, name)` |
+| U25 | Cancel in-flight requests (component destroyed) | C2 (`takeUntilDestroyed`) | `AbortSignal` on all client calls (when using the built-in client) |
+| U26 | Progress while retrieving all records | C2 (`forkJoinWithProgress`) | either U22 (own loop) or built-in `getAllPages()` yielding `{ records, startRecord, numberOfRecords }` |
+| U27 | Install in another project without npm registry | C1, C2 | release tarball URL (committed), `npm link` for local dev (§10) |
+
+---
+
+## 2. Key decisions
+
+| # | Decision | Choice | Rationale |
+|---|---|---|---|
+| D1 | Runtime | **Core: runtime-agnostic (Node ≥ 24 and modern browsers). Node-only parts: Node 24 LTS** | U22, U23. Node 24: native type stripping, `fetch`, `node:test`. |
+| D2 | Module system | ESM only, `"type": "module"` | Node standard; Angular CLI consumes ESM. |
+| D3 | TS syntax | Erasable syntax only (`erasableSyntaxOnly: true`) | Run `.ts` directly with Node. No `enum`, `namespace`, parameter properties. Java enums → `as const` objects + union types. |
+| D4 | Imports | Relative imports with `.ts` extension; `rewriteRelativeImportExtensions: true` for build | Same source runs with `node` and compiles to `dist/`. |
+| D5 | XML handling | `fast-xml-parser` → typed plain object model, own small serializer | Works in Node and browser (no DOM / XPath needed); MARCXML has a fixed shape. |
+| D6 | Excel | `exceljs`, Node-only subpath | U12–U14, U16. |
+| D7 | Tests | `node:test` + `node:assert` | Zero deps. |
+| D8 | HTTP mocking | Injectable `fetch` + one integration test on local `node:http` server | Replaces mockserver. |
+| D9 | Lint/format | Biome | One dev dep. |
+| D10 | Logging | Tiny `Logger` interface, default `console`, injectable, `silent` option | No dependency; works in browser. |
+| D11 | Generated index | Generator writes one `idx.ts`, per-index named exports + `Idx` object; HSG default committed | Offline builds (U17, U20, U24). |
+| D12 | Error handling | Throw `SruHttpError` / `SruDiagnosticError` instead of returning empty | U4: Java silently truncated results. |
+| D13 | Distribution | GitHub release tarball (decided), `npm link` for local dev, npm as package manager; workflow npm-ready (§10) | U27; no registry maintenance. |
+| D14 | Scripts | **No scripts in the library repo.** Java `scripts` package is not ported; `SruExcelInputOutputScript` becomes helper functions | Real scripts live in `sru-scripts` (C1); the library only provides what they need (U16). |
+| D15 | rxjs | **Not used.** Promises, `AsyncGenerator`, `AbortSignal` | Interop for C2 is trivial (`from(promise)`, `from(asyncIterable)`); avoids version coupling with Angular. |
+| D16 | Layering | 3 layers: (1) pure functions (query, URL building, response parsing, MARC model) · (2) optional `fetch` client · (3) Node-only helpers (Excel, files, generator CLI) | U22/U23: C2 uses layer 1 with its own HTTP; scripts use all layers. |
+
+Decided:
+- O1: Keep Java-style names (`SruQueryBuilder.create`, `getRecords`, `loadColumn`, …). **Yes** (eases porting C1).
+- O2: Built-in retry/backoff for 429/5xx. **Yes, 3 tries, exponential, switchable off.**
+- O3: `findSubFields` with indicators uses `(tag, code, { ind1, ind2 })` instead of Java `(tag, ind1, ind2, code)`. **Yes** (string overloads are ambiguous in TS; no known consumer uses the indicator variant).
+- O4: Index access as **property** `Idx.title` instead of Java's factory call `Idx.title()`. In TS an index is a stateless constant object; the call would be pure ceremony. Porting consumer code is mechanical: regex `Idx\.(\w+)\(\)` → `Idx.$1`.
+
+---
+
+## 3. Package structure and entry points
+
+```
+alma-sru-client-ts/
+├─ package.json
+├─ tsconfig.json              # typecheck all (noEmit)
+├─ tsconfig.build.json        # emit dist/ (src only)
+├─ tsconfig.browser.json      # typecheck core with lib: dom, types: [] → fails on any node:* usage
+├─ biome.json
+├─ README.md  DEV.md  CHANGELOG.md  MIGRATION_PLAN.md
+├─ src/
+│  ├─ index.ts                # entry "."         core, runtime-agnostic (layers 1 + 2)
+│  ├─ query/                  # relation, sort, bool-op, sru-index, clause, cql, sru-query-builder
+│  ├─ marc/                   # marc-record, data-field, sub-field, control-field, leader, parse, serialize
+│  ├─ sru/                    # params, url (buildSearchUrl, buildExplainUrl), response (parseSearchResponse), errors
+│  ├─ client/                 # http (fetch, timeout, retry, signal), sru-client (builders)
+│  ├─ util/                   # logger, concurrency (mapConcurrent)
+│  ├─ generated/idx.ts        # entry "./idx"     HSG default index list (committed)
+│  ├─ node/                   # entry "./node"    Node-only: xml-output (fs)
+│  ├─ excel/                  # entry "./excel"   Node-only: excel helpers + script helpers (U16)
+│  └─ generator/              # bin               Node-only: explain parsing, codegen, cli
+├─ test/
+│  ├─ fixtures/ (sru-responses, xlsx, explain, use-cases)
+│  ├─ consumer/               # consumer type-check fixtures (TS 5.5 / bundler / node16)
+│  └─ **/*.test.ts
+└─ .github/workflows/ ci.yml  release.yml  (optional) regenerate-idx.yml
+```
+
+Entry points:
+
+| Import | Runtime | Contents |
+|---|---|---|
+| `alma-sru-client` | Node + browser | query builder, indexes API (`defineIndex`, `customIndex`), MARC model, `buildSearchUrl`, `buildExplainUrl`, `parseSearchResponse`, `parseMarcRecord(s)`, `serializeRecord`, `SruClientBuilder` (fetch), errors, `mapConcurrent`, logger |
+| `alma-sru-client/idx` | Node + browser | generated HSG index list (`Idx` + named exports) |
+| `alma-sru-client/node` | Node | `saveSingleFile`, `saveEachRecord` |
+| `alma-sru-client/excel` | Node | `ExcelInputHelper`, `ExcelOutputHelper`, script helpers (`getRecordByMmsId`, `readMmsIdsFromExcel`, `writeResultsToExcel`) |
+| `alma-sru-generate` (bin) | Node | generator CLI |
+
+---
+
+## 4. Target API
+
+### Scripts (C1 style)
+```ts
+import { SruClientBuilder, SruQueryBuilder, Sort, mapConcurrent } from 'alma-sru-client';
+import { Idx } from 'alma-sru-client/idx';
+import { ExcelInputHelper, ExcelOutputHelper } from 'alma-sru-client/excel';
+import { saveSingleFile } from 'alma-sru-client/node';
+
+const client = SruClientBuilder.create('https://eu03.alma.exlibrisgroup.com/view/sru/41SLSP_NETWORK');
+
+const builder = SruQueryBuilder.create(Idx.otherSystemNumberActive_035.equalTo(id));
+if (/^[0-9]+$/.test(id)) builder.or(Idx.mmsId.equalTo(id));                  // U3
+// sorting: .sort(Idx.title, Sort.ASCENDING)
+const query = builder.build();
+console.log(query.cql);                                                       // U18
+
+for await (const rec of client.query(query).getAllRecords()) {               // U4
+  rec.getControlField('001')?.text;
+  rec.findSubFields('773', 'w').map(s => s.text);                            // U5
+  rec.getLeader()?.bibliographicLevel;                                        // U7
+  rec.findDataFields('AVE').length > 0;                                       // U8
+}
+
+const ids = await new ExcelInputHelper('in.xlsx').loadNumbersColumn('B');    // U12
+const results = new Map<string, string[]>();
+await mapConcurrent(ids, 4, async id => { results.set(id, await lookup(id)); });  // U15
+await new ExcelOutputHelper('out.xlsx').writeRowsWithLead(results);          // U14
+```
+
+### Cloud App (C2 style, own HTTP)
+```ts
+import { SruQueryBuilder, customIndex, Relation, buildSearchUrl, parseSearchResponse } from 'alma-sru-client';
+
+const osn = customIndex('alma', 'other_system_number');                     // U24
+const q = SruQueryBuilder.create();
+values.forEach(v => q.or(osn.equalTo(v)));                                   // U2
+
+const countUrl = buildSearchUrl(nzBase, q.build(), { startRecord: 1, maximumRecords: 0 });  // U21
+this.http.get(countUrl, { responseType: 'text' }).pipe(
+  map(xml => parseSearchResponse(xml).numberOfRecords),
+  // … compute pages, forkJoin with own progress (U22, U26)
+);
+// per page: parseSearchResponse(xml).records → MarcRecord[]
+```
+
+### Built-in client (cancel, progress)
+```ts
+const ac = new AbortController();
+for await (const page of client.query(q).getAllPages({ signal: ac.signal })) {  // U25, U26
+  progress(page.startRecord + page.records.length - 1, page.numberOfRecords);
+}
+```
+
+### Java → TS mapping
+
+| Java | TypeScript |
+|---|---|
+| `Optional<T>` | `T \| undefined` |
+| `Stream<MarcRecord> getAllRecords()` | `AsyncGenerator<MarcRecord>` (+ `getAllPages()`) |
+| `Stream<MarcRecord> getRecords()` | `Promise<MarcRecord[]>` |
+| `Optional<MarcRecord> getSingleRecord()` | `Promise<MarcRecord \| undefined>` |
+| `Optional<Document> getXmlResponse()` | `Promise<string>` |
+| `URI getSruUri()` | `getSruUrl(): URL`; pure `buildSearchUrl(base, query, opts): string` |
+| enums `Relation`, `Sort`, `BoolOp`, `RecordSchema`, `Version`, `Operation` | `as const` objects + union types |
+| `SruIndex` interface + generated class per index | `SruIndex` interface + `defineIndex(meta)`; `customIndex(set, name)` |
+| `Idx.title()` (static factory, new instance per call) | `Idx.title` (constant object); or named import `import { title } from 'alma-sru-client/idx'` |
+| `Clause`, `BoolOpWrapper` | `Clause` (immutable); wrapper dropped |
+| `SruQuery.string()` (URL-encoded) | `SruQuery.cql` (raw) + `toString()` |
+| `getControlField(tag)` | `getControlField(tag): ControlField \| undefined` |
+| `findDataFields(tag[, ind1, ind2])` | `findDataFields(tag, { ind1?, ind2? }?)` |
+| `findSubFields(tag, code)` / `(tag, ind1, ind2, code)` | `findSubFields(tag, code, { ind1?, ind2? }?)` |
+| `getAllDataFields()`, `addDataField(tag[, ind1, ind2])` | same |
+| `DataField.getSubfields() / findSubfield(code) / addSubField / remove` | `subFields`, `findSubField(code)`, `addSubField`, `remove()` |
+| `SubField.getText()/setText()/remove()/getParentDataField()` | `text` (get/set), `remove()`, `parent` |
+| `ControlField.getText()/setText()/remove()` | `text` (get/set), `remove()` |
+| `Leader` getters | readonly getters + `raw` |
+| `MarcRecord.getRecordNode()` / `toString()` | `toXml()` / `toString()` |
+| `XmlOutputHelper.saveSingleFile / saveEachRecord` | `alma-sru-client/node`: same names, accept `Iterable \| AsyncIterable` |
+| `ExcelInputHelper.loadColumn / loadNumbersColumn / loadColumnWithFilter` | `alma-sru-client/excel`: same names, `async` |
+| `ExcelOutputHelper.writeToExcel(List<List<String>>)` / `(Map<…>)` | `writeRows(string[][])` / `writeRowsWithLead(Map<string, string[]>)` |
+| `scripts.SruExcelInputOutputScript` (default methods) | `alma-sru-client/excel`: `getRecordByMmsId(client, id)`, `readMmsIdsFromExcel(path, column)`, `writeResultsToExcel(path, rowsOrMap)` |
+| `SruIndexGenerator.generate(url, Path)` | `alma-sru-generate --url … --out … [--import-from …]` |
+| `XPathHelper`, `XmlHelper` | dropped (internal parse/serialize) |
+| `.parallel()` | `mapConcurrent(items, limit, fn)` |
+
+---
+
+## 5. Phases
+
+Each phase ends green: `npm run check` (typecheck incl. browser config + lint + tests).
+
+### Phase 0: Baseline capture (~0.5 day)
+
+1. Capture explain response: `curl '<HSG base>?operation=explain&version=1.2' > test/fixtures/explain/hsg-explain.xml`.
+2. Copy Java fixtures (`sru-responses/*`, `xlsx/*`) to `test/fixtures/`.
+3. Derive expected index names (Java naming rules applied to the explain fixture) → `test/fixtures/explain/expected-index-names.txt`. Must contain every index used by consumers: `mmsId`, `otherSystemNumber`, `otherSystemNumberActive_035`, `creator`, `subjects`, `title`, `localField_990`, `mainPubDate`, `mmsMaterialType`, `inventoryNumber`, `inventoryDate`.
+4. Create use-case fixtures (`test/fixtures/use-cases/`):
+   - record with linking fields 773/776/800/810/811/830 `$w` and several 035 `$a` incl. `(EXLNZ-41SLSP_NETWORK)…`
+   - record with local tags `AVE`, `AVA`, 852, 990, 502 `$o`, and `&` / `<` in subfield text
+   - analytical record (leader pos. 7 = `a`)
+   - count-only response (`maximumRecords=0`: `numberOfRecords` but no records)
+   - diagnostics response (invalid query)
+   - xlsx with header row, empty cells in the middle, missing trailing cells, numeric and text cells, 18-digit IDs as text
+   - take over `alma-bib-hierarchy/example-data.xml` if suitable
+5. Live checks against Alma (record results in `test/fixtures/README.md`):
+   - single- vs double-encoded query (§12 B2) with `"`, `/`, `&`, umlauts
+   - `maximumRecords=0` response shape
+   - deep paging: does Alma cap `startRecord` / total retrievable records for large sets (U4)? Note the limit if any.
+6. Optional: tag Java repo `java-final` after fixing the generator so the last Java state is buildable.
+
+### Phase 1: Scaffold (~0.5 day)
+
+- `package.json`:
+  ```json
+  {
+    "name": "alma-sru-client",
+    "version": "0.0.0",
+    "type": "module",
+    "engines": { "node": ">=24" },
+    "sideEffects": false,
+    "exports": {
+      ".":       { "types": "./dist/index.d.ts",         "source": "./src/index.ts",         "default": "./dist/index.js" },
+      "./idx":   { "types": "./dist/generated/idx.d.ts", "source": "./src/generated/idx.ts", "default": "./dist/generated/idx.js" },
+      "./node":  { "types": "./dist/node/index.d.ts",    "source": "./src/node/index.ts",    "default": "./dist/node/index.js" },
+      "./excel": { "types": "./dist/excel/index.d.ts",   "source": "./src/excel/index.ts",   "default": "./dist/excel/index.js" }
+    },
+    "typesVersions": { "*": {
+      "idx":   ["./dist/generated/idx.d.ts"],
+      "node":  ["./dist/node/index.d.ts"],
+      "excel": ["./dist/excel/index.d.ts"]
+    } },
+    "bin": { "alma-sru-generate": "./dist/generator/cli.js" },
+    "files": ["dist", "src", "LICENSE", "README.md"],
+    "scripts": {
+      "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.browser.json",
+      "lint": "biome check .",
+      "format": "biome format --write .",
+      "test": "node --test 'test/**/*.test.ts'",
+      "test:coverage": "node --test --experimental-test-coverage 'test/**/*.test.ts'",
+      "test:consumers": "node test/consumer/run.ts",
+      "check": "npm run typecheck && npm run lint && npm test",
+      "build": "tsc -p tsconfig.build.json",
+      "prepare": "npm run build",
+      "gen:idx": "node src/generator/cli.ts --url https://slsp-hsg.alma.exlibrisgroup.com/view/sru/41SLSP_HSG --out src/generated/idx.ts"
+    },
+    "dependencies": { "fast-xml-parser": "^5", "exceljs": "^4" },
+    "devDependencies": { "typescript": "^5.9", "@types/node": "^24", "@biomejs/biome": "^2" }
+  }
+  ```
+  - `typesVersions`: subpath fallback for consumers on `moduleResolution: node` (node10), possible in C2 (TS 5.5 / Angular 18). Verify C2's effective tsconfig (generated by `eca`) in Phase 7.
+  - `source` condition: lets locally linked consumers (`npm link`) run against `src/*.ts` with `node --conditions=source` without building (verify Node strips types for the symlink's real path outside `node_modules`).
+  - `sideEffects: false`: tree shaking for C2.
+  - Pin exact versions at install; commit lockfile.
+- `tsconfig.json`: `target es2022` (consumable by Angular 18 / TS 5.5), `module`/`moduleResolution: nodenext`, `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `erasableSyntaxOnly`, `verbatimModuleSyntax`, `allowImportingTsExtensions`, `rewriteRelativeImportExtensions`, `noEmit`, `skipLibCheck`.
+- `tsconfig.browser.json`: extends base; `lib: ["es2022", "dom"]`, `types: []`, `include` = core dirs only (`src/index.ts`, `query`, `marc`, `sru`, `client`, `util`, `generated`). Any `node:*` / Node global use in core fails typecheck (U23).
+- `tsconfig.build.json`: emit `dist/`, `declaration`, `declarationMap`, `rootDir: src`.
+- `biome.json` (incl. `noUndeclaredDependencies`), `.npmrc` (`ignore-scripts=true`, `engine-strict=true`), `.gitignore`, `.node-version` = `24`. Package manager: npm (§10.4).
+- **Done when:** `npm run check` green with one dummy test.
+
+### Phase 2: Query module (~0.5 day)
+
+- `Relation` (`CONTAINS_WORDS: 'all'`, `CONTAINS_PHRASE: '='`, `LESS_THAN: '<'`, `GREATER_THAN: '>'`, `LESS_THAN_OR_EQUAL: '<='`, `GREATER_THAN_OR_EQUAL: '>='`, `EQUAL_TO: '=='`, `NOT_EQUAL_TO: '<>'`), `relationFromOperator(op)`.
+- `Sort` (`ASCENDING: 'sort.ascending'`, `DESCENDING: 'sort.descending'`), `BoolOp` (`AND`, `OR`, `NONE`).
+- `SruIndex` + `defineIndex(meta)`: returned object has methods only for supported relations (mapped type). Method names as Java generator: `containsWords`, `containsPhrase`, `lessThan`, `greaterThan`, `lessThanOrEqual`, `greaterThanOrEqual`, `equalTo`, `notEqualTo`. Warn on blank value if `!emptyTerm` (parity).
+- `customIndex(set, name, opts?)`: all relations, `sortable` configurable (U24).
+- `cql.ts`: wrap term in `"` if missing (parity) and escape inner `\` and `"` (§12 B8).
+- `Clause` immutable; `toCql()`.
+- `SruQueryBuilder`: `create()` / `create(clause)`, `add`, `and`, `or`, `sort` (warn + ignore if not sortable), `build()` pure (§12 B10), returns `SruQuery { cql }` raw (§12 B2).
+- Tests: port `SruQueryBuilderTest` (2 cases, expected strings decoded; plus assert `encodeURIComponent(cql)` equals the old Java string), U2 (empty builder + loop), U3 (conditional add), escaping, sort ignore, `customIndex`.
+
+### Phase 3: MARC model, parser, serializer (~1 day)
+
+- Runtime-agnostic (no `node:*`).
+- `parse.ts` (`fast-xml-parser`), mandatory options:
+  - `ignoreAttributes: false`, `removeNSPrefix: true`
+  - `parseTagValue: false`, `parseAttributeValue: false`: MMS IDs must stay strings (> 2^53)
+  - `trimValues: false`: leader is exactly 24 chars; subfield text round-trips
+  - `isArray` for `record`, `controlfield`, `datafield`, `subfield`
+  - entities decoded once
+- Exports: `parseMarcRecords(xml)` (any document containing MARC `record` elements, incl. a saved `<records>` file), `parseMarcRecord(xml)`.
+- Model (mutable, U9): `MarcRecord { leader?, controlFields, dataFields }`, `ControlField`, `DataField`, `SubField` with `parent`, `remove()` via owner reference, `text` setter, `addDataField(tag, ind1 = ' ', ind2 = ' ')`, `addSubField(code, text)`.
+  - Tags are arbitrary strings: `AVE`, `AVA` work like numeric tags (U8).
+  - Indicator semantics as Java: omitted → any; blank/undefined in options → `' '`.
+  - `getLeader()` → `undefined` if length ≠ 24; `new Leader(s)` throws `RangeError`.
+- Field order preserved within control fields and within data fields (MARCXML: control fields first). Test it.
+- `serialize.ts`: escape `& < > "` exactly once (U10); `xmlns="http://www.loc.gov/MARC21/slim"` on `record`; `pretty` option.
+- Tests: port `MarcRecordTest` (3), `LeaderTest` (18); new: round trip deep-equal, editing pipeline of U9 (remove 035/001/005/AVA, remove parent of `990 $b iCapture`, add `857 $u`, regex-replace `990 $a`) then serialize and re-parse, `&` round trip (`&amp;` in source → `&` in model → `&amp;` once in output), 18-digit ID stays string, U5–U8 on use-case fixtures.
+
+### Phase 4: SRU layer and client (~1 day)
+
+Layer 1 (pure, runtime-agnostic):
+- `params.ts`: `Operation`, `Version` (`V1_2: '1.2'`), `RecordSchema` (`marcxml`, `dc`, `dcx`, `mods`, `unimarcxml`, `kormarcxml`, `cnmarcxml`, `isohold`).
+- `url.ts`: `buildSearchUrl(base, query, { startRecord = 1, maximumRecords = 50, recordSchema = 'marcxml', version = '1.2' }): string` using `URL` / `URLSearchParams` (encode once). `maximumRecords` clamped to **0..50** with warning (0 = count only, U21). `buildExplainUrl(base, version?)`.
+- `response.ts`: `parseSearchResponse(xml): { numberOfRecords, nextRecordPosition?, records: MarcRecord[], diagnostics: Diagnostic[] }`; `assertNoDiagnostics(resp)` / throwing variant `parseSearchResponseOrThrow` → `SruDiagnosticError` (§12 B5). Records parsed only for `marcxml`.
+- `errors.ts`: `SruHttpError { status, url, body }`, `SruDiagnosticError { url?, diagnostics }`.
+
+Layer 2 (fetch client, runtime-agnostic):
+- `http.ts`: options `{ fetch?, timeoutMs = 30_000, retries = 3, logger?, signal? }`; timeout via `AbortSignal.timeout`, combined with caller signal via `AbortSignal.any`; retry on network error / 429 / 5xx with backoff, honor `Retry-After`; non-2xx after retries → `SruHttpError`. Log `info` per call (parity).
+- `sru-client.ts`: `SruClientBuilder.create(base, options?)`, `.version(v)`, `.query(q)`, `.explain()`.
+  `SruQueryClient`: `startRecord`, `maximumRecords`, `recordSchema`, `getSruUrl()`, `getXmlResponse(opts?)`, `getNumberOfRecords(opts?)` (count-only, U21), `getSingleRecord(opts?)`, `getRecords(opts?)`, `getAllRecords(opts?)`, `getAllPages(opts?)`. `opts = { signal? }`.
+  `getAllRecords`/`getAllPages`: page size 50, start at `startRecord`, stop on missing `nextRecordPosition` / empty page / `start > numberOfRecords` (§12 B6); lazy; if Phase 0 found a deep-paging cap, warn when `numberOfRecords` exceeds it.
+- Tests: port `SruClientTest` (5; `stopOnHttpError` now asserts throw), plus: clamp incl. 0, count-only fixture, diagnostics, retry, timeout, abort, URL encoding, no extra request after last page, `getAllPages` progress values, one integration test on local `node:http`, optional live smoke test (`ALMA_SRU_LIVE=1`).
+
+### Phase 5: Index generator (~1 day)
+
+- `explain.ts` (runtime-agnostic): explain XML → `SruIndexMeta[]` (title, name, set, sortable, emptyTerm, relations; same fallbacks as Java).
+- `codegen.ts`: pure `generateIdxSource(metas, { source, importFrom })`:
+  ```ts
+  // @generated by alma-sru-generate. Do not edit.  source: <url>
+  import { defineIndex } from '<importFrom>';
+  export const title = defineIndex({ title: 'Title', name: 'title', set: 'alma', sortable: true, emptyTerm: false, relations: ['all', '=', '==', '<>'] });
+  export const otherSystemNumberActive_035 = defineIndex({ … });
+  …
+  export const Idx = { title, otherSystemNumberActive_035, interface: interface_, … } as const;
+  ```
+  - Naming identical to Java (camelCase rule, strip `_`, lower-first, numeric suffix on duplicates); parity test against Phase 0 list.
+  - Index access is a property (`Idx.title`, O4).
+  - Named exports for tree shaking (U24); reserved words get a safe export name (`interface_`) while the `Idx` key keeps the original (`Idx.interface`), fixing §12 B1.
+  - Fully deterministic output: **no timestamp** in the file (header has source URL only; the date is in git history). Same explain input → byte-identical file, so a regeneration without Alma changes produces no diff.
+- `cli.ts` (Node): `--url <base>` | `--from <explain.xml>`, `--out <file.ts>`, `--import-from <spec>` (default `alma-sru-client`; repo-internal `../query/sru-index.ts`). Exposed as `bin` (U20).
+- Generate and commit `src/generated/idx.ts`.
+- Tests: explain parsing, snapshot of generated source, name parity, reserved word, duplicates, determinism (generate twice → identical); generated file is typechecked by `tsc` (both configs).
+
+**Index lifecycle (after migration):**
+- The index is **never** generated during `build`, `install` or `release`; all of them run offline.
+- It is regenerated explicitly: manually via `npm run gen:idx` (review diff, commit), or by the optional weekly workflow that opens a PR when `src/generated/idx.ts` changes (Phase 9).
+- A release ships exactly the committed `src/generated/idx.ts` at the tag: the HSG IZ index list (`41SLSP_HSG`), entry `alma-sru-client/idx`.
+- Other institutions / NZ: `npx alma-sru-generate --url <base> --out <file.ts>` in the consumer project, or `customIndex(set, name)`.
+- Versioning of index changes: index added → minor; index removed or renamed by Alma → minor with explicit CHANGELOG note (consumer code using it stops compiling; the change originates in Alma, not in the library).
+
+### Phase 6: Node-only helpers (~0.5 day)
+
+`alma-sru-client/excel`:
+- `ExcelInputHelper(path)`: `loadColumn(col)`, `loadNumbersColumn(col)` (`/^[0-9]+$/`), `loadColumnWithFilter(col, pred)`; first sheet; column letters case-insensitive (`'a'` = `'A'`, used by C1).
+  - `loadColumn` returns **one entry per row** up to the last used row; missing / empty cell → `''` (U13, §12 B14). Filtered variants drop non-matching entries (Java semantics).
+  - Cell value: `cell.text`; warn when a numeric cell exceeds `Number.MAX_SAFE_INTEGER` (precision already lost in Excel).
+- `ExcelOutputHelper(path)`: `writeRows(string[][])`, `writeRowsWithLead(Map<string, string[]>)` (lead bold, insertion order, entry with empty list → lead cell only); sheet `Sheet 1` (U14).
+- Script helpers (U16): `getRecordByMmsId(client, mmsId)`, `readMmsIdsFromExcel(path, column)` (= `loadNumbersColumn`), `writeResultsToExcel(path, rows | map)`.
+
+`alma-sru-client/node`:
+- `saveSingleFile(records, file)`: `Iterable | AsyncIterable`; streams `<?xml…?><records>…</records>`; creates parent dirs; callable repeatedly for grouped output (U10, U11).
+- `saveEachRecord(records, dir)`: `<mmsId>.xml` (§12 B9), fallback `record-<timestamp>-<random>.xml`.
+
+Tests: port `ExcelInputHelperTest` (5), `ExcelOutputHelperTest` (2), `XmlOutputHelperTest` (2); new: missing cells keep alignment of two columns (U13), lowercase column, header row present, write → read chain (U14: output column B readable as next input), grouped XML output written twice and re-parsed (U10).
+
+### Phase 7: Consumer coverage verification (~1 day)
+
+Goal: prove every use case in §1 is served, without porting consumers.
+
+1. `test/use-cases/*.test.ts`: one test per use case U1–U26, named by ID, using fixtures and the fake fetch. Each test re-implements the essential logic of the consumer snippet named in §1 with the TS API (e.g. U9 = the `HSGDissImport` edit chain; U5 = `FindRootRecords` linking-field collection incl. conditional `mms_id` clause; U22 = C2 flow: count query → page URLs → parse each page).
+2. Browser compatibility (U23): `tsconfig.browser.json` typecheck (Phase 1) + a test that imports `src/index.ts` with `globalThis.process` etc. untouched and runs `parseSearchResponse` (sanity), plus a check that no file under core dirs imports `node:*` (simple grep test).
+3. Consumer type check (U23, U27): `test/consumer/run.ts` does `npm pack`, installs the tarball into temporary consumer projects and runs `tsc --noEmit` on a small file importing all entry points:
+   - TypeScript 5.5, `moduleResolution: node` (node10) + `bundler` (Angular 18 style)
+   - TypeScript current, `moduleResolution: nodenext`
+   Runs in CI (network for installs is fine there; regular tests stay offline).
+4. Verify C2's effective tsconfig (`eca`) matches one of the tested configurations; adjust `typesVersions` / target if not.
+5. Manual smoke (once): run one C1-style query flow against live Alma (IZ + NZ base, U17) and compare record counts with the Java version.
+- **Done when:** all U-tests green, consumer type checks green, manual smoke matches.
+
+### Phase 8: Docs (~0.5 day)
+
+- `README.md`: all Java examples rewritten; sections for scripts (Node), Cloud App / browser usage with own HTTP (layer 1), entry points table, installing without npm registry (§10), generating an index for your institution, `customIndex`.
+- `DEV.md`: setup, commands, regenerate index, release, dependency updates, erasable-syntax rule, local co-development with `npm link` + `--conditions=source` (§10.2).
+- `CHANGELOG.md` `1.0.0` with "Changes vs Java version" (§12 + API renames, incl. `Idx.x()` → `Idx.x` with the porting regex).
+
+### Phase 9: CI and release (~0.5 day)
+
+- `ci.yml`: `npm ci`, `npm run check`, `npm run build`, `npm run test:consumers`. Node 24 + current.
+- `release.yml`: on tag `v*.*.*`: check, build, set version from tag, `npm pack`, build provenance attestation, `gh release create "$TAG" alma-sru-client-*.tgz`. Structured so `npm publish` (trusted publishing) can be added as one step later. See §10.3.
+- Repo settings: immutable releases on.
+- `.github/dependabot.yml` with cooldown (§10.4).
+- Optional `regenerate-idx.yml` (weekly): run generator against live HSG explain, open PR on diff.
+
+### Phase 10: Cut-over (~0.25 day)
+
+- Replace contents of `HSG-Library/alma-sru-client` via branch + PR (history kept); tag last Java commit `java-final`; JitPack `0.3.0` remains for Java consumers (C1 keeps working until migrated).
+- README notice for Java users.
+- Tag `v1.0.0`.
+
+---
+
+## 6. Test parity matrix
+
+| Java test | Cases | TS test | Change |
+|---|---|---|---|
+| `SruQueryBuilderTest` | 2 | `query/sru-query-builder.test.ts` | raw CQL expected; encoded form asserted separately |
+| `SruClientTest` | 5 | `client/sru-client.test.ts` | fake fetch; HTTP error throws |
+| `MarcRecordTest` | 3 | `marc/marc-record.test.ts` | + round trip, editing, big IDs, local tags |
+| `LeaderTest` | 18 | `marc/leader.test.ts` | same |
+| `XPathHelperTest` | 9 | (dropped) | covered by model tests |
+| `ExcelInputHelperTest` | 5 | `excel/excel-input.test.ts` | + missing cells, lowercase column |
+| `ExcelOutputHelperTest` | 2 | `excel/excel-output.test.ts` | + chain read-back |
+| `XmlOutputHelperTest` | 2 | `node/xml-output.test.ts` | naming per §12 B9; + grouped output |
+| (none) | – | `sru/*.test.ts` | URL building, response parsing, count-only, diagnostics |
+| (none) | – | `generator/*.test.ts` | explain, codegen snapshot, name parity |
+| (none) | – | `use-cases/*.test.ts` | U1–U26 |
+| (none) | – | `consumer/run.ts` | TS 5.5 / node10 / bundler / nodenext type checks |
+
+Target: ≥ 90 % line coverage on `src/` (excluding `generated/`).
+
+---
+
+## 7. Dependency budget
+
+| Package | Type | Used by | Replaces (Java) |
+|---|---|---|---|
+| `fast-xml-parser` | runtime | core | JDK DOM/XPath, `XmlHelper`, `XPathHelper` |
+| `exceljs` | runtime | `./excel` only | `fastexcel`, `fastexcel-reader` |
+| `typescript` | dev | typecheck, build | `maven-compiler-plugin` |
+| `@types/node` | dev | Node parts | – |
+| `@biomejs/biome` | dev | lint, format | – |
+
+Dropped: `logback-classic`, `commons-lang3`, `commons-io`, `urlbuilder`, `javapoet`, `jakarta.annotation-api`, `junit-jupiter`, `mockserver-*`. No rxjs (D15).
+Note: `exceljs` is a regular dependency and gets installed for C2 too, but is never bundled (only reachable via `./excel`).
+
+---
+
+## 8. Effort estimate
+
+| Phase | Days |
+|---|---|
+| 0 Baseline + fixtures + live checks | 0.5 |
+| 1 Scaffold | 0.5 |
+| 2 Query | 0.5 |
+| 3 MARC model | 1.0 |
+| 4 SRU layer + client | 1.0 |
+| 5 Generator | 1.0 |
+| 6 Node helpers | 0.5 |
+| 7 Consumer coverage | 1.0 |
+| 8 Docs | 0.5 |
+| 9 CI/Release | 0.5 |
+| 10 Cut-over | 0.25 |
+| **Total** | **≈ 7.25 days** (≈ 4–5 with AI-assisted porting) |
+
+Order: 0 → 1 → {2, 3} → 4 → {5, 6} → 7 → {8, 9} → 10.
+
+---
+
+## 9. Risks and mitigations
+
+| Risk | Impact | Mitigation |
+|---|---|---|
+| Alma tolerates the Java double-encoded query; single encoding differs for some characters | different results | Phase 0 live check; live smoke in Phase 4/7 |
+| fast-xml-parser misconfiguration (numbers, arrays, whitespace, entities) | silent data corruption | one central parser config; one test per option |
+| Field order assumption | wrong order on serialize | test; fall back to `preserveOrder` internally if violated |
+| Core accidentally uses Node APIs | C2 build breaks | `tsconfig.browser.json` + grep test in CI |
+| C2 (TS 5.5, `eca` tsconfig) cannot resolve subpaths / types | C2 cannot consume | `typesVersions`; consumer type-check matrix; verify `eca` config (Phase 7) |
+| Bundle size in C2 | slow Cloud App | named index exports, `sideEffects: false`, `customIndex` |
+| Alma deep-paging cap | incomplete "all records" for large sets | Phase 0 check; warning in `getAllRecords` |
+| Behavior changes (throw instead of empty, clamp, naming, arg order) | consumer surprises when migrating | CHANGELOG; use-case tests document new behavior |
+| Index names differ from Java | consumer code breaks | name parity test incl. all consumer-used indexes |
+| Missing-cell handling changes row counts vs Java | alignment differs from expectations | U13 test; documented in CHANGELOG |
+| `exceljs` maintenance | advisories | isolated in `./excel`; swappable |
+| Alma rate limits with concurrency | 429 | retry with `Retry-After`; `mapConcurrent` limit |
+| URL (tarball) dependencies not allowed by HSG IT or Ex Libris | C2 cannot consume | clarify early (§10.5); fallback npm publish |
+| Tarball altered after release | consumers get different code | lockfile integrity hash; immutable releases; attestation (§10.3) |
+
+---
+
+## 10. Distribution (no npm registry) and tooling
+
+### 10.1 How consumers depend on the library
+
+| Way | Spec in consumer `package.json` | Use |
+|---|---|---|
+| **Release tarball (decided, primary)** | `"alma-sru-client": "https://github.com/HSG-Library/alma-sru-client/releases/download/v1.0.0/alma-sru-client-1.0.0.tgz"` | committed spec for C1 and C2; `npm ci` works anywhere (anonymous HTTPS, lockfile pins sha512 integrity) |
+| Git tag | `"github:HSG-Library/alma-sru-client#v1.0.0"` (runs `prepare` → build, needs git + devDeps at install) | fallback only |
+| `npm link` | not in `package.json` | local co-development of library + consumer (§10.2) |
+| npm registry | later, one workflow step (trusted publishing) | if a policy requires registry-only dependencies |
+
+Rules:
+- **Never commit a `file:` dependency** in a consumer: a fresh clone / CI would fail on `npm ci` (sibling folder missing).
+- Updating a consumer: change the version in the URL, `npm i`, commit `package.json` + lockfile. (No Dependabot/Renovate for URL deps; accepted.)
+- Index for another institution: `npx alma-sru-generate --url <base> --out src/idx.ts`.
+
+### 10.2 Local co-development workflow (document in README / DEV.md)
+
+```sh
+# in consumer (e.g. sru-scripts)
+npm link ../alma-sru-client-ts                 # temporary, lives only in node_modules
+node --conditions=source scripts/foo.ts         # use library src/*.ts directly, no build (verify, Phase 7)
+npm ci                                          # back to the committed release
+```
+Suggested consumer scripts: `"lib:link": "npm link ../alma-sru-client-ts"`, `"lib:unlink": "npm ci"`. Check `git diff package.json package-lock.json` after linking so the link is never committed.
+Release flow when the library changes: develop with link → tag library `vX.Y.Z` → bump URL in consumer → `npm i` → commit.
+
+### 10.3 Release hardening (Phase 9)
+
+- Enable **immutable releases** in the GitHub repo settings (assets and tags cannot be changed after publishing).
+- `release.yml` adds a **build provenance attestation** for the tarball (`actions/attest-build-provenance`, permissions `id-token: write`, `attestations: write`). Consumers can verify: `gh attestation verify alma-sru-client-X.Y.Z.tgz --repo HSG-Library/alma-sru-client`.
+- Tarball URLs are HTTPS only.
+
+### 10.4 Package manager and supply chain
+
+- **npm** (not pnpm): consistent with C1/C2 and the Ex Libris `eca` tooling; no extra tool (corepack no longer bundled with Node ≥ 25). Revisit only for a monorepo or an HSG-wide pnpm standard.
+- `.npmrc`: `ignore-scripts=true` (no dependency needs install scripts; explicit `npm run …` still works), `engine-strict=true`.
+- Biome rule `noUndeclaredDependencies` enabled (replaces pnpm's strict `node_modules` guarantee; the Phase 7 clean-install consumer test covers the rest).
+- CI installs with `npm ci` only.
+- `.github/dependabot.yml`: npm + github-actions ecosystems, weekly, `cooldown` of 7 days for new versions.
+
+### 10.5 Open external clarifications (before C2 switches to the library)
+
+- HSG IT: is there a policy requiring registry-only dependencies?
+- Ex Libris: does Cloud App publishing/review accept URL (tarball) dependencies?
+If either says no → publish to npm (`@hsg-library/alma-sru-client`, trusted publishing); only the consumer's dependency spec changes.
+
+---
+
+## 11. Definition of done
+
+- [ ] All phases complete; `check`, `build`, `test:consumers` green in CI.
+- [ ] Every use case U1–U27 covered by API and named test.
+- [ ] Test parity matrix fulfilled; coverage target met.
+- [ ] `src/generated/idx.ts` committed; contains all consumer-used indexes; generator works with `--url` and `--from`.
+- [ ] Core passes browser typecheck; tarball type-checks in TS 5.5 (node10 + bundler) and current TS (nodenext).
+- [ ] README examples compile.
+- [ ] Release `v1.0.0` tarball installable via URL and `github:` spec; `npm link` workflow verified; attestation verifiable with `gh attestation verify`; immutable releases enabled.
+- [ ] Java repo tagged `java-final`; JitPack `0.3.0` still resolvable.
+
+---
+
+## 12. Known Java bugs/quirks and how the port handles them
+
+| # | Java behavior | Location | TS behavior |
+|---|---|---|---|
+| B1 | Generator crashes on index `interface` (Java keyword); build broken | `CodeGenerator` / JavaPoet | object keys allow reserved words; safe export names; generation decoupled from build |
+| B2 | Query URL-encoded in `SruQueryBuilder.build()` and again by `UrlBuilder.addParameter` → `%2520` on the wire (verified) | `SruQueryBuilder.urlEncode`, `SruQueryClient.getSruUri` | raw CQL; encode once via `URLSearchParams`; verify live |
+| B3 | `maximumRecords(n > 50)` warns "Falling back to 50" but keeps `n` | `SruQueryClient.maximumRecords` | clamp to 0..50 (0 = count only) |
+| B4 | HTTP error → `Optional.empty()`; `getAllRecords` stops silently → truncated results | `SruHttpClient.call`, `getAllRecords` | throw `SruHttpError` |
+| B5 | SRU diagnostics ignored → looks like 0 hits | `SruQueryClient.extractRecords` | expose `diagnostics`; client throws `SruDiagnosticError` |
+| B6 | `getAllRecords` always makes one extra empty-page request | `getAllRecords` | stop on `nextRecordPosition` / `numberOfRecords` |
+| B7 | `xml.getBytes()` uses platform default charset | `SruHttpClient`, `XmlHelper` | `fetch().text()` (UTF-8) |
+| B8 | CQL term not escaped: `"` in value breaks query | `Clause.string` | escape `\` and `"` |
+| B9 | `saveEachRecord` ignores date prefix (`String.join` with one element) → `<mmsId>.xml`; odd fallback name | `XmlOutputHelper.saveEachRecord` | intentional `<mmsId>.xml`; sane fallback |
+| B10 | `build()` mutates builder state | `SruQueryBuilder.normalizeFirstClause` | pure `build()` |
+| B11 | Scripts with hardcoded personal paths shipped inside the library JAR; `SruExcelInputOutputScript` part of library API | `scripts/*` | scripts not ported; interface replaced by helper functions in `./excel` |
+| B12 | New `HttpClient` per request, no timeout | `SruQueryClient.call` | shared `fetch`, timeout, retry, abort |
+| B13 | Build requires network (live explain at `generate-sources`) | `pom.xml` | generated file committed; optional scheduled regeneration PR |
+| B14 | `ExcelInputHelper` crashes when a row lacks the requested cell (noted in C1 `GetNzMmsId`) | `ExcelInputHelper.loadColumnWithFilter` | missing cell → `''`, one entry per row |
