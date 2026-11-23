@@ -208,7 +208,9 @@ for await (const page of client.query(q).getAllPages({ signal: ac.signal })) {  
 
 Each phase ends green: `npm run check` (typecheck + lint + tests).
 
-### Phase 0: Baseline capture (~0.5 day)
+### Phase 0: Baseline capture (~0.5 day) — **done 2026-11-23**
+
+Results and live-check evidence: `test/fixtures/README.md`. **Findings that changed the plan** (already applied below): Alma decodes the query twice (B2 reversed, double encoding is right); hard paging cap of 10000 by absolute offset (cap is certain, `SruPagingLimitError` is unconditional); `maximumRecords=0` still returns `nextRecordPosition=1`; unbalanced quotes give 0 hits without a diagnostic. Step 6 (tag Java repo `java-final`) is **not done**: it needs changes in the read-only Java repo; moved to Phase 10.
 
 1. Capture explain response: `curl '<HSG base>?operation=explain&version=1.2' > test/fixtures/explain/hsg-explain.xml`.
 2. Copy Java fixtures (`sru-responses/*`, `xlsx/*`) to `test/fixtures/`.
@@ -222,10 +224,10 @@ Each phase ends green: `npm run check` (typecheck + lint + tests).
    - xlsx with header row, empty cells in the middle, missing trailing cells, numeric and text cells, 18-digit IDs as text
    - take over `alma-bib-hierarchy/example-data.xml` if suitable
 5. Live checks against Alma (record results in `test/fixtures/README.md`):
-   - single- vs double-encoded query (§12 B2) with `"`, `/`, `&`, umlauts, spaces as `+` vs `%20`
+   - single- vs double-encoded query (§12 B2) with `"`, `/`, `&`, umlauts, `%`, `+`, spaces as `+` vs `%20` → **double encoding is required**
    - `maximumRecords=0` response shape
-   - deep paging: does Alma cap `startRecord` / total retrievable records for large sets (U4)? Note the limit if any **and its semantics**: cap on result count, or on absolute offset (`startRecord + maximumRecords <= N`)? Record both in `test/fixtures/README.md`. If a cap exists, Phase 4 enforces it (throw, see below) and the README documents a query-splitting recipe (e.g. by `mainPubDate` ranges).
-6. Optional: tag Java repo `java-final` after fixing the generator so the last Java state is buildable.
+   - deep paging: does Alma cap `startRecord` / total retrievable records for large sets (U4)? → **cap found: `startRecord + maximumRecords - 1 <= 10000`** (absolute offset; diagnostic `200835` "The results are limited to the first 10000 records", HTTP 200). Phase 4 enforces it (throw, see below) and the README documents a query-splitting recipe (e.g. by `mainPubDate` ranges).
+6. Optional: tag Java repo `java-final` after fixing the generator so the last Java state is buildable. **Skipped** (read-only Java repo), see Phase 10.
 
 ### Phase 1: Scaffold (~0.5 day)
 
@@ -276,7 +278,7 @@ Each phase ends green: `npm run check` (typecheck + lint + tests).
 - `cql.ts`: wrap term in `"` if missing (parity) and escape inner `\` and `"` (§12 B8).
 - `Clause` immutable; `toCql()`.
 - `SruQueryBuilder`: `create()` / `create(clause)`, `add`, `and`, `or`, `sort` (warn + ignore if not sortable), `build()` pure (§12 B10), returns `SruQuery { cql }` raw (§12 B2).
-- Tests: port `SruQueryBuilderTest` (2 cases, expected strings decoded; plus assert `encodeURIComponent(cql)` equals the old Java string), U2 (empty builder + loop), U3 (conditional add), escaping, sort ignore, `customIndex`.
+- Tests: port `SruQueryBuilderTest` (2 cases, expected strings decoded; plus assert `encodeURIComponent(cql)` equals the old Java builder string; the client's second encoding is tested in Phase 4), U2 (empty builder + loop), U3 (conditional add), escaping, sort ignore, `customIndex`.
 
 ### Phase 3: MARC model, parser, serializer (~1 day)
 
@@ -300,16 +302,16 @@ Each phase ends green: `npm run check` (typecheck + lint + tests).
 
 Layer 1 (pure):
 - `params.ts`: `Operation`, `Version` (`V1_2: '1.2'`), `RecordSchema` (`marcxml`, `dc`, `dcx`, `mods`, `unimarcxml`, `kormarcxml`, `cnmarcxml`, `isohold`).
-- `url.ts`: `buildSearchUrl(base, query, { startRecord = 1, maximumRecords = 50, recordSchema = 'marcxml', version = '1.2' }): string` using `URL` / `URLSearchParams` (encode once). `URLSearchParams` writes spaces as `+`: if Alma rejects it (Phase 0 check), replace by `encodeURIComponent` per parameter. `maximumRecords` clamped to **0..50** with warning (0 = count only; cheap, used by `getNumberOfRecords`). `buildExplainUrl(base, version?)`.
-- `response.ts`: `parseSearchResponse(xml): { numberOfRecords, nextRecordPosition?, records: MarcRecord[], diagnostics: Diagnostic[] }`; `assertNoDiagnostics(resp)` / throwing variant `parseSearchResponseOrThrow` → `SruDiagnosticError` (§12 B5). Records parsed only for `marcxml`.
-- `errors.ts`: `SruHttpError { status, url, body }`, `SruDiagnosticError { url?, diagnostics }`, `SruPagingLimitError` (only if Phase 0 finds a cap).
+- `url.ts`: `buildSearchUrl(base, query, { startRecord = 1, maximumRecords = 50, recordSchema = 'marcxml', version = '1.2' }): string` building the query string by hand with `encodeURIComponent` (not `URLSearchParams`). The `query` value is **encoded twice** (`encodeURIComponent(encodeURIComponent(cql))`), because Alma decodes it twice (§12 B2, Phase 0 result); all other parameters are encoded once. `maximumRecords` clamped to **0..50** with warning (0 = count only; cheap, used by `getNumberOfRecords`). `buildExplainUrl(base, version?)`.
+- `response.ts`: `parseSearchResponse(xml): { numberOfRecords, nextRecordPosition?, records: MarcRecord[], diagnostics: Diagnostic[] }` (diagnostic responses have no `numberOfRecords` → `0`; diagnostics come with HTTP 200; `Diagnostic { uri, message, details? }`); `assertNoDiagnostics(resp)` / throwing variant `parseSearchResponseOrThrow` → `SruDiagnosticError` (§12 B5). Records parsed only for `marcxml`.
+- `errors.ts`: `SruHttpError { status, url, body }`, `SruDiagnosticError { url?, diagnostics }`, `SruPagingLimitError { limit }` (diagnostic uri `200835`).
 
 Layer 2 (fetch client):
 - `http.ts`: options `{ fetch?, timeoutMs = 30_000, retries = 3, logger?, signal? }`; timeout via `AbortSignal.timeout(timeoutMs)` **per attempt** (not for all retries plus backoff), combined with the caller signal via `AbortSignal.any`; backoff sleeps are abortable by the caller's signal; retry on network error / 429 / 5xx with backoff, honor `Retry-After`; non-2xx after retries → `SruHttpError`. Log `info` per call (parity).
 - `sru-client.ts`: `SruClientBuilder.create(base, options?)`, `.version(v)`, `.query(q)`, `.explain()`.
-  `SruQueryClient`: `startRecord`, `maximumRecords`, `recordSchema`, `getSruUrl()`, `getXmlResponse(opts?)`, `getNumberOfRecords(opts?)` (count-only), `getSingleRecord(opts?)`, `getRecords(opts?)`, `getAllRecords(opts?)`, `getAllPages(opts?)`. `opts = { signal? }`; `getAllRecords`/`getAllPages` additionally accept `allowPartial?` (see below, only present if Phase 0 finds a paging cap).
-  `getAllRecords`/`getAllPages`: page size 50, start at `startRecord`, stop on missing `nextRecordPosition` / empty page / `start > numberOfRecords` (§12 B6); lazy; if Phase 0 found a deep-paging cap: the check runs **once on the first page, before yielding anything**: if the last requested record would exceed the cap (offset cap: `numberOfRecords > cap`; count cap: `numberOfRecords - (startRecord - 1) > cap`; formula follows the Phase 0 finding), throw `SruPagingLimitError { limit, numberOfRecords }` (no silent truncation, D12, no half-consumed iteration); `{ allowPartial: true }` instead warns and iterates up to the cap. `getRecords` (one page) and `getNumberOfRecords` are not affected. If Phase 0 finds no cap, `SruPagingLimitError` and `allowPartial` are not implemented (and the tests/README for them are skipped).
-- Tests: port `SruClientTest` (5; `stopOnHttpError` now asserts throw), plus: clamp incl. 0, count-only fixture, diagnostics, retry, timeout, abort, URL encoding (asserts the `+` / `%20` and single-encoding result recorded in `test/fixtures/README.md` by Phase 0), no extra request after last page, `getAllPages` progress values, one integration test on local `node:http`, optional live smoke test (`ALMA_SRU_LIVE=1`).
+  `SruQueryClient`: `startRecord`, `maximumRecords`, `recordSchema`, `getSruUrl()`, `getXmlResponse(opts?)`, `getNumberOfRecords(opts?)` (count-only), `getSingleRecord(opts?)`, `getRecords(opts?)`, `getAllRecords(opts?)`, `getAllPages(opts?)`. `opts = { signal? }`; `getAllRecords`/`getAllPages` additionally accept `allowPartial?` (see below).
+  `getAllRecords`/`getAllPages`: page size 50, start at `startRecord`, stop on empty page / `start > numberOfRecords` / `nextRecordPosition` missing (§12 B6; note a count-only response still carries `nextRecordPosition=1`, so never rely on it alone); lazy. **Paging cap (Phase 0): Alma refuses `startRecord + maximumRecords - 1 > 10000`** (diagnostic `200835`, HTTP 200). The check runs **once on the first page, before yielding anything**: if `numberOfRecords > 10000` (counting from position 1, whatever `startRecord` is), throw `SruPagingLimitError { limit: 10000, numberOfRecords }` (no silent truncation, D12, no half-consumed iteration); `{ allowPartial: true }` instead warns and iterates up to position 10000, clamping the last page size so that `start + size - 1 <= 10000` (e.g. start 9951 size 50). A diagnostic `200835` from any call (e.g. `getRecords` with `startRecord + maximumRecords - 1 > 10000`) is mapped to `SruPagingLimitError`, not a generic `SruDiagnosticError`. `getNumberOfRecords` is not affected. README: query-splitting recipe.
+- Tests: port `SruClientTest` (5; `stopOnHttpError` now asserts throw), plus: clamp incl. 0, count-only fixture, diagnostics, retry, timeout, abort, URL encoding (wire query is double-encoded: space → `%2520`, `%` → `%2525`, per `test/fixtures/README.md` §1), paging cap (`paging-limit.xml`; 10000 boundary, last page clamped), no extra request after last page, `getAllPages` progress values, one integration test on local `node:http`, optional live smoke test (`ALMA_SRU_LIVE=1`).
 
 ### Phase 5: Index generator (~1 day)
 
@@ -378,7 +380,7 @@ Goal: prove every use case in §1 is served, without porting consumers.
 
 ### Phase 10: Cut-over (~0.25 day)
 
-- Replace contents of `HSG-Library/alma-sru-client` via branch + PR (history kept); tag last Java commit `java-final`; JitPack `0.3.0` remains for Java consumers (C1 keeps working until migrated).
+- Replace contents of `HSG-Library/alma-sru-client` via branch + PR (history kept); tag last Java commit `java-final` (optionally after fixing the generator so that state builds; Phase 0 step 6 was skipped because the Java repo is read-only until here); JitPack `0.3.0` remains for Java consumers (C1 keeps working until migrated).
 - README notice for Java users.
 - Tag `v1.0.0`.
 
@@ -444,10 +446,10 @@ Order: 0 → 1 → {2, 3} → 4 → {5, 6} → 7 → {8, 9} → 10.
 
 | Risk | Impact | Mitigation |
 |---|---|---|
-| Alma tolerates the Java double-encoded query; single encoding differs for some characters | different results | Phase 0 live check; live smoke in Phase 4/7 |
+| Alma decodes the query twice (confirmed in Phase 0): single encoding corrupts `%` / `+` | wrong results or diagnostic | `buildSearchUrl` double-encodes; test with `%`, `+`, space, umlaut; live smoke in Phase 4/7 |
 | fast-xml-parser misconfiguration (numbers, arrays, whitespace, entities) | silent data corruption | one central parser config; one test per option |
 | Field order assumption | wrong order on serialize | test; fall back to `preserveOrder` internally if violated |
-| Alma deep-paging cap | incomplete "all records" for large sets | Phase 0 check; `getAllRecords` **throws** `SruPagingLimitError` instead of truncating (Phase 4) |
+| Alma deep-paging cap: 10000 records per query (confirmed in Phase 0) | incomplete "all records" for large sets | `getAllRecords` **throws** `SruPagingLimitError` instead of truncating (Phase 4); `allowPartial` opt-in; README query-splitting recipe |
 | Behavior changes (throw instead of empty, clamp, naming, arg order) | consumer surprises when migrating | CHANGELOG; use-case tests document new behavior |
 | Index names differ from Java | consumer code breaks | name parity test incl. all consumer-used indexes |
 | Missing-cell handling changes row counts vs Java | alignment differs from expectations | U13 test; documented in CHANGELOG |
@@ -525,10 +527,10 @@ If yes → publish to npm (`@hsg-library/alma-sru-client`, trusted publishing); 
 | # | Java behavior | Location | TS behavior |
 |---|---|---|---|
 | B1 | Generator crashes on index `interface` (Java keyword); build broken | `CodeGenerator` / JavaPoet | object keys allow reserved words; safe export names; generation decoupled from build |
-| B2 | Query URL-encoded in `SruQueryBuilder.build()` and again by `UrlBuilder.addParameter` → `%2520` on the wire (verified) | `SruQueryBuilder.urlEncode`, `SruQueryClient.getSruUri` | raw CQL; encode once via `URLSearchParams`; verify live |
+| B2 | Query URL-encoded in `SruQueryBuilder.build()` and again by `UrlBuilder.addParameter` → `%2520` on the wire. **Phase 0 live check: this is correct, not a bug.** Alma decodes the `query` parameter twice; single encoding breaks terms containing `%` (diagnostic) or `+` | `SruQueryBuilder.urlEncode`, `SruQueryClient.getSruUri` | `SruQuery.cql` stays raw (no encoding in the builder); `buildSearchUrl` encodes the query **twice** with `encodeURIComponent`; wire format identical to Java (test/fixtures/README.md §1) |
 | B3 | `maximumRecords(n > 50)` warns "Falling back to 50" but keeps `n` | `SruQueryClient.maximumRecords` | clamp to 0..50 (0 = count only) |
 | B4 | HTTP error → `Optional.empty()`; `getAllRecords` stops silently → truncated results | `SruHttpClient.call`, `getAllRecords` | throw `SruHttpError` |
-| B5 | SRU diagnostics ignored → looks like 0 hits | `SruQueryClient.extractRecords` | expose `diagnostics`; client throws `SruDiagnosticError` |
+| B5 | SRU diagnostics ignored → looks like 0 hits | `SruQueryClient.extractRecords` | expose `diagnostics`; client throws `SruDiagnosticError`. Alma sends diagnostics with HTTP 200 and no `numberOfRecords`. Unbalanced-quote CQL gives 0 hits **without** diagnostic (cannot be detected, hence B8) |
 | B6 | `getAllRecords` always makes one extra empty-page request | `getAllRecords` | stop on `nextRecordPosition` / `numberOfRecords` |
 | B7 | `xml.getBytes()` uses platform default charset | `SruHttpClient`, `XmlHelper` | `fetch().text()` (UTF-8) |
 | B8 | CQL term not escaped: `"` in value breaks query | `Clause.string` | escape `\` and `"` |

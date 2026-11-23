@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?><searchRetrieveResponse xmlns="http://www.loc.gov/zing/srw/">
+	<version>1.2</version>
+	<numberOfRecords>1</numberOfRecords>
+	<records>
+		<record>
+			<recordSchema>marcxml</recordSchema>
+			<recordPacking>xml</recordPacking>
+			<recordData>
+				<record xmlns="http://www.loc.gov/MARC21/slim">
+					<leader>00987nam a2200289 c 4500</leader>
+					<controlfield tag="001">991000000000000102</controlfield>
+					<controlfield tag="005">20260102120000.0</controlfield>
+					<controlfield tag="008">260102s2026    sz            000 0 ger d</controlfield>
+					<datafield ind1=" " ind2=" " tag="035">
+						<subfield code="a">(EXLNZ-41SLSP_NETWORK)991000000000000102</subfield>
+					</datafield>
+					<datafield ind1="1" ind2="0" tag="245">
+						<subfield code="a">Müller &amp; Söhne &lt;GmbH&gt; &quot;Test&quot;</subfield>
+						<subfield code="b">R&amp;D</subfield>
+					</datafield>
+					<datafield ind1=" " ind2=" " tag="502">
+						<subfield code="b">Dissertation</subfield>
+						<subfield code="c">Universität St.Gallen</subfield>
+						<subfield code="o">Diss. Univ. St.Gallen &amp; Co, Nr. 1234</subfield>
+					</datafield>
+					<datafield ind1="0" ind2=" " tag="852">
+						<subfield code="b">HSG</subfield>
+						<subfield code="c">Magazin</subfield>
+						<subfield code="h">D 123</subfield>
+					</datafield>
+					<datafield ind1=" " ind2=" " tag="AVA">
+						<subfield code="0">991000000000000102</subfield>
+						<subfield code="a">41SLSP_HSG</subfield>
+						<subfield code="b">HSG</subfield>
+						<subfield code="c">Freihand</subfield>
+						<subfield code="d">D 123</subfield>
+					</datafield>
+					<datafield ind1=" " ind2=" " tag="AVE">
+						<subfield code="0">991000000000000102</subfield>
+						<subfield code="t">Online</subfield>
+						<subfield code="m">Link &amp; Portfolio</subfield>
+					</datafield>
+					<datafield ind1=" " ind2=" " tag="990">
+						<subfield code="a">10.1234/abc&amp;def</subfield>
+						<subfield code="b">iCapture</subfield>
+					</datafield>
+					<datafield ind1=" " ind2=" " tag="990">
+						<subfield code="a">Keep this one</subfield>
+						<subfield code="b">other</subfield>
+					</datafield>
+					<datafield ind1="4" ind2="0" tag="856">
+						<subfield code="u">https://example.org/a?x=1&amp;y=2</subfield>
+					</datafield>
+				</record>
+			</recordData>
+			<recordIdentifier>991000000000000102</recordIdentifier>
+			<recordPosition>1</recordPosition>
+		</record>
+	</records>
+	<extraResponseData xmlns:xb="http://www.exlibris.com/repository/search/xmlbeans/">
+		<xb:exact>true</xb:exact>
+		<xb:responseDate>2026-11-23T14:00:00+0100</xb:responseDate>
+	</extraResponseData>
+</searchRetrieveResponse>

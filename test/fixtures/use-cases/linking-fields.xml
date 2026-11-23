@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?><searchRetrieveResponse xmlns="http://www.loc.gov/zing/srw/">
+	<version>1.2</version>
+	<numberOfRecords>1</numberOfRecords>
+	<records>
+		<record>
+			<recordSchema>marcxml</recordSchema>
+			<recordPacking>xml</recordPacking>
+			<recordData>
+				<record xmlns="http://www.loc.gov/MARC21/slim">
+					<leader>01234nam a2200361 c 4500</leader>
+					<controlfield tag="001">991000000000000101</controlfield>
+					<controlfield tag="005">20260101120000.0</controlfield>
+					<controlfield tag="008">260101s2026    sz            000 0 ger d</controlfield>
+					<datafield ind1=" " ind2=" " tag="035">
+						<subfield code="a">(EXLNZ-41SLSP_NETWORK)991000000000000101</subfield>
+					</datafield>
+					<datafield ind1=" " ind2=" " tag="035">
+						<subfield code="a">(swissbib)100000001-41slsp_network</subfield>
+					</datafield>
+					<datafield ind1=" " ind2=" " tag="035">
+						<subfield code="a">100000001</subfield>
+						<subfield code="9">ExL</subfield>
+					</datafield>
+					<datafield ind1=" " ind2=" " tag="035">
+						<subfield code="a">(IDSSG)000000001HSB01</subfield>
+					</datafield>
+					<datafield ind1="0" ind2="0" tag="245">
+						<subfield code="a">Linking fields test record</subfield>
+						<subfield code="b">all link tags</subfield>
+					</datafield>
+					<datafield ind1="0" ind2="8" tag="773">
+						<subfield code="t">Host item</subfield>
+						<subfield code="g">Bd. 3</subfield>
+						<subfield code="w">(EXLNZ-41SLSP_NETWORK)991000000000000201</subfield>
+					</datafield>
+					<datafield ind1="0" ind2="8" tag="776">
+						<subfield code="t">Online version</subfield>
+						<subfield code="w">(EXLNZ-41SLSP_NETWORK)991000000000000301</subfield>
+					</datafield>
+					<datafield ind1="1" ind2=" " tag="800">
+						<subfield code="a">Author, Fictional</subfield>
+						<subfield code="t">Series 800</subfield>
+						<subfield code="w">(EXLNZ-41SLSP_NETWORK)991000000000000401</subfield>
+					</datafield>
+					<datafield ind1="2" ind2=" " tag="810">
+						<subfield code="a">Corporate Body</subfield>
+						<subfield code="t">Series 810</subfield>
+						<subfield code="w">(EXLNZ-41SLSP_NETWORK)991000000000000501</subfield>
+					</datafield>
+					<datafield ind1="2" ind2=" " tag="811">
+						<subfield code="a">Meeting Name</subfield>
+						<subfield code="t">Series 811</subfield>
+						<subfield code="w">(EXLNZ-41SLSP_NETWORK)991000000000000601</subfield>
+					</datafield>
+					<datafield ind1=" " ind2="0" tag="830">
+						<subfield code="a">Series 830</subfield>
+						<subfield code="v">12</subfield>
+						<subfield code="w">(EXLNZ-41SLSP_NETWORK)991000000000000701</subfield>
+					</datafield>
+					<datafield ind1=" " ind2="0" tag="830">
+						<subfield code="a">Series 830 second</subfield>
+						<subfield code="w">991000000000000801</subfield>
+					</datafield>
+				</record>
+			</recordData>
+			<recordIdentifier>991000000000000101</recordIdentifier>
+			<recordPosition>1</recordPosition>
+		</record>
+	</records>
+	<extraResponseData xmlns:xb="http://www.exlibris.com/repository/search/xmlbeans/">
+		<xb:exact>true</xb:exact>
+		<xb:responseDate>2026-11-23T14:00:00+0100</xb:responseDate>
+	</extraResponseData>
+</searchRetrieveResponse>

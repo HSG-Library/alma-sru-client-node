@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?><searchRetrieveResponse xmlns="http://www.loc.gov/zing/srw/">
+	<version>1.2</version>
+	<numberOfRecords>1</numberOfRecords>
+	<records>
+		<record>
+			<recordSchema>marcxml</recordSchema>
+			<recordPacking>xml</recordPacking>
+			<recordData>
+				<record xmlns="http://www.loc.gov/MARC21/slim">
+					<leader>00741naa a2200241 a 4500</leader>
+					<controlfield tag="001">991000000000000103</controlfield>
+					<controlfield tag="005">20260103120000.0</controlfield>
+					<controlfield tag="008">260103s2026    sz            000 0 ger d</controlfield>
+					<datafield ind1=" " ind2=" " tag="035">
+						<subfield code="a">(EXLNZ-41SLSP_NETWORK)991000000000000103</subfield>
+					</datafield>
+					<datafield ind1="0" ind2="0" tag="245">
+						<subfield code="a">Analytical record (article in a host)</subfield>
+					</datafield>
+					<datafield ind1="0" ind2="8" tag="773">
+						<subfield code="t">Host journal</subfield>
+						<subfield code="g">2026, S. 1-10</subfield>
+						<subfield code="w">(EXLNZ-41SLSP_NETWORK)991000000000000203</subfield>
+					</datafield>
+				</record>
+			</recordData>
+			<recordIdentifier>991000000000000103</recordIdentifier>
+			<recordPosition>1</recordPosition>
+		</record>
+	</records>
+	<extraResponseData xmlns:xb="http://www.exlibris.com/repository/search/xmlbeans/">
+		<xb:exact>true</xb:exact>
+		<xb:responseDate>2026-11-23T14:00:00+0100</xb:responseDate>
+	</extraResponseData>
+</searchRetrieveResponse>
