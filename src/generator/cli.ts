@@ -1,4 +1,7 @@
 #!/usr/bin/env node
-// Placeholder: implemented in Phase 5.
-console.error('alma-sru-generate: not implemented yet');
-process.exitCode = 1;
+import { main } from './run.ts';
+
+process.exitCode = await main(process.argv.slice(2), {
+  out: (text) => process.stdout.write(text),
+  err: (text) => process.stderr.write(text),
+});
