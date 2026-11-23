@@ -1,0 +1,61 @@
+{
+  "name": "alma-sru-client",
+  "version": "0.0.0",
+  "description": "TypeScript client for the Alma SRU API (query builder, MARC model, Excel helpers, index generator)",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=26"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "source": "./src/index.ts",
+      "default": "./dist/index.js"
+    },
+    "./idx": {
+      "types": "./dist/generated/idx.d.ts",
+      "source": "./src/generated/idx.ts",
+      "default": "./dist/generated/idx.js"
+    },
+    "./node": {
+      "types": "./dist/node/index.d.ts",
+      "source": "./src/node/index.ts",
+      "default": "./dist/node/index.js"
+    },
+    "./excel": {
+      "types": "./dist/excel/index.d.ts",
+      "source": "./src/excel/index.ts",
+      "default": "./dist/excel/index.js"
+    }
+  },
+  "bin": {
+    "alma-sru-generate": "./dist/generator/cli.js"
+  },
+  "files": [
+    "dist",
+    "src",
+    "LICENSE",
+    "README.md"
+  ],
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "lint": "biome check .",
+    "format": "biome format --write .",
+    "test": "node --test 'test/**/*.test.ts'",
+    "test:coverage": "node --test --experimental-test-coverage 'test/**/*.test.ts'",
+    "test:consumers": "npm run build && node test/consumer/run.ts",
+    "check": "npm run typecheck && npm run lint && npm test",
+    "build": "tsc -p tsconfig.build.json",
+    "gen:idx": "node src/generator/cli.ts --url https://slsp-hsg.alma.exlibrisgroup.com/view/sru/41SLSP_HSG --out src/generated/idx.ts"
+  },
+  "dependencies": {
+    "exceljs": "4.4.0",
+    "fast-xml-parser": "5.12.1"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.8",
+    "@types/node": "26.6.6",
+    "typescript": "5.9.3"
+  }
+}

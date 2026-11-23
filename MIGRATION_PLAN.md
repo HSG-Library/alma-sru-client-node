@@ -229,7 +229,9 @@ Results and live-check evidence: `test/fixtures/README.md`. **Findings that chan
    - deep paging: does Alma cap `startRecord` / total retrievable records for large sets (U4)? → **cap found: `startRecord + maximumRecords - 1 <= 10000`** (absolute offset; diagnostic `200835` "The results are limited to the first 10000 records", HTTP 200). Phase 4 enforces it (throw, see below) and the README documents a query-splitting recipe (e.g. by `mainPubDate` ranges).
 6. Optional: tag Java repo `java-final` after fixing the generator so the last Java state is buildable. **Skipped** (read-only Java repo), see Phase 10.
 
-### Phase 1: Scaffold (~0.5 day)
+### Phase 1: Scaffold (~0.5 day) — **done 2026-11-23**
+
+Results: `npm run check` and `npm run build` green. Verified: the Biome rules `style/noRestrictedImports` (pattern `node:*`) and `style/noRestrictedGlobals` (`process`, `Buffer`) flag violations in the core dirs (probe file, removed); the `source` export condition works through an `npm install <path>` symlink (`node --conditions=source t.ts` runs `src/*.ts` with type stripping, no build; without the condition it needs `dist/`). Choices not in the plan: Biome formats with 2 spaces, single quotes, line width 120; markdown, `.claude`, `test/fixtures` and `src/generated/idx.ts` are excluded from Biome; `src/index.ts` and `src/generator/cli.ts` are placeholders. `npm audit`: 2 moderate (transitive `uuid` via `exceljs` 4.4.0, buffer-bounds issue in v3/v5/v6 with a caller-provided buffer; exceljs uses v4/v8 without it; accepted, see risk table).
 
 - `package.json`:
   ```json
@@ -261,7 +263,7 @@ Results and live-check evidence: `test/fixtures/README.md`. **Findings that chan
     "devDependencies": { "typescript": "^5.9", "@types/node": "^26", "@biomejs/biome": "^2" }
   }
   ```
-  - `source` condition: lets locally linked consumers (`npm link`) run against `src/*.ts` with `node --conditions=source` without building (verify Node strips types for the symlink's real path outside `node_modules`).
+  - `source` condition: lets locally linked consumers (`npm link`) run against `src/*.ts` with `node --conditions=source` without building (verified in Phase 1: Node strips types for the symlink's real path outside `node_modules`).
   - Pin exact versions at install; commit lockfile.
 - `tsconfig.json`: `target es2022`, `module`/`moduleResolution: nodenext`, `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `erasableSyntaxOnly`, `verbatimModuleSyntax`, `allowImportingTsExtensions`, `rewriteRelativeImportExtensions`, `noEmit`, `skipLibCheck`.
 - `tsconfig.build.json`: emit `dist/`, `declaration`, `declarationMap`, `rootDir: src`.
@@ -453,7 +455,7 @@ Order: 0 → 1 → {2, 3} → 4 → {5, 6} → 7 → {8, 9} → 10.
 | Behavior changes (throw instead of empty, clamp, naming, arg order) | consumer surprises when migrating | CHANGELOG; use-case tests document new behavior |
 | Index names differ from Java | consumer code breaks | name parity test incl. all consumer-used indexes |
 | Missing-cell handling changes row counts vs Java | alignment differs from expectations | U13 test; documented in CHANGELOG |
-| `exceljs` maintenance | advisories | isolated in `./excel`; swappable |
+| `exceljs` maintenance | advisories (Phase 1: `npm audit` reports a moderate `uuid` advisory, transitive, not reachable in our use) | isolated in `./excel`; swappable |
 | Alma rate limits with concurrency | 429 | retry with `Retry-After`; `mapConcurrent` limit |
 | URL (tarball) dependencies not allowed by HSG IT | consumers cannot install | clarify early (§10.5); fallback npm publish |
 | Tarball altered after release | consumers get different code | lockfile integrity hash; immutable releases; attestation (§10.3) |
@@ -481,7 +483,7 @@ Rules:
 ```sh
 # in consumer (e.g. sru-scripts)
 npm link ../alma-sru-client-ts                 # temporary, lives only in node_modules
-node --conditions=source scripts/foo.ts         # use library src/*.ts directly, no build (verify, Phase 7)
+node --conditions=source scripts/foo.ts         # use library src/*.ts directly, no build (verified in Phase 1)
 # without --conditions=source, and for the alma-sru-generate bin: run `npm run build` in the library first (dist/ is not committed, no prepare script)
 npm ci                                          # back to the committed release
 ```

@@ -1,0 +1,57 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.6.8/schema.json",
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  "files": {
+    "ignoreUnknown": true,
+    "includes": ["**", "!!.claude", "!!dist", "!!node_modules", "!!test/fixtures", "!**/*.md", "!!src/generated/idx.ts"]
+  },
+  "formatter": { "enabled": true, "indentStyle": "space", "indentWidth": 2, "lineWidth": 120 },
+  "javascript": { "formatter": { "quoteStyle": "single" } },
+  "assist": { "enabled": true, "actions": { "source": { "organizeImports": "on" } } },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "recommended",
+      "correctness": { "noUndeclaredDependencies": "error" }
+    }
+  },
+  "overrides": [
+    {
+      "includes": [
+        "src/index.ts",
+        "src/query/**",
+        "src/marc/**",
+        "src/sru/**",
+        "src/client/**",
+        "src/util/**",
+        "src/generated/**"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["node:*"],
+                    "message": "Core must not import node:* (D16). Use src/node, src/excel or src/generator."
+                  }
+                ]
+              }
+            },
+            "noRestrictedGlobals": {
+              "level": "error",
+              "options": {
+                "deniedGlobals": {
+                  "process": "Node global not allowed in core (D16).",
+                  "Buffer": "Node global not allowed in core (D16)."
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}
