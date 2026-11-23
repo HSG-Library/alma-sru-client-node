@@ -1,6 +1,6 @@
 # Migration Plan: alma-sru-client (Java) → TypeScript
 
-**Status (2026-11-23): Phases 0–3 done and committed; next: Phase 4 (SRU layer and client).** Each finished phase heading carries a results / deviations note; read those before starting the next phase.
+**Status (2026-11-23): Phases 0–3 done and committed; next: Phase 4 (SRU layer and client).** *Update this line in every phase commit.* Each finished phase heading carries a results / deviations note; read those before starting the next phase.
 
 Source: `../alma-sru-client` (Java 17, Maven, latest tag `0.3.0`, last commit 2024-06-25)
 Target: this directory (`alma-sru-client-ts`)
@@ -314,7 +314,12 @@ Layer 1 (pure):
 - `response.ts`: `parseSearchResponse(xml): { numberOfRecords, nextRecordPosition?, records: MarcRecord[], diagnostics: Diagnostic[] }` (diagnostic responses have no `numberOfRecords` → `0`; diagnostics come with HTTP 200; `Diagnostic { uri, message, details? }`); `assertNoDiagnostics(resp)` / throwing variant `parseSearchResponseOrThrow` → `SruDiagnosticError` (§12 B5). Records parsed only for `marcxml`.
 - `errors.ts`: `SruHttpError { status, url, body }`, `SruDiagnosticError { url?, diagnostics }`, `SruPagingLimitError { limit }` (diagnostic uri `200835`).
 
-`util/concurrency.ts` (U15, was missing from the phase list): `mapConcurrent(items, limit, fn)`: runs `fn` over `Iterable`/array with at most `limit` in flight, returns results in input order, rejects on the first error and starts no new work after it; `limit` ≥ 1 (RangeError otherwise); optional `signal`. Tests incl. ordering, limit respected, error stops scheduling.
+`util/concurrency.ts` (U15, was missing from the phase list): `mapConcurrent(items, limit, fn, opts?)`, `fn(item, index, signal?)`:
+- Runs `fn` over an `Iterable`/array with at most `limit` in flight; returns results in input order; `limit` ≥ 1 and an integer (RangeError otherwise).
+- **First error:** the returned promise rejects with that error; no new work is started; tasks already running are *not* awaited and not forcibly stopped, but an internal `AbortController` is aborted so `fn` can cancel them. Their later rejections are swallowed (no unhandled rejection) and only logged at `debug`.
+- **Signal:** `opts.signal` (caller) is combined with the internal controller (`AbortSignal.any`) and passed to `fn` as third argument, so callers can forward it to `getRecords({ signal })`. If the caller signal aborts, no new work starts and the promise rejects with `signal.reason`. An already-aborted signal rejects immediately without calling `fn`.
+- Tests: ordering, limit respected, `limit` validation, error stops scheduling, in-flight tasks see the aborted signal, no unhandled rejection from late failures, caller abort (incl. already aborted), empty input, sync iterable.
+- Done when: exported from `src/index.ts` and covered by a named U15 test in `test/use-cases/` (counted in the global DoD item "every use case … named test").
 
 Layer 2 (fetch client):
 - `http.ts`: options `{ fetch?, timeoutMs = 30_000, retries = 3, logger?, signal? }`; timeout via `AbortSignal.timeout(timeoutMs)` **per attempt** (not for all retries plus backoff), combined with the caller signal via `AbortSignal.any`; backoff sleeps are abortable by the caller's signal; retry on network error / 429 / 5xx with backoff, honor `Retry-After`; non-2xx after retries → `SruHttpError`. Log `info` per call (parity).
@@ -464,7 +469,7 @@ Order: 0 → 1 → {2, 3} → 4 → {5, 6} → 7 → {8, 9} → 10.
 | Index names differ from Java | consumer code breaks | name parity test incl. all consumer-used indexes |
 | Missing-cell handling changes row counts vs Java | alignment differs from expectations | U13 test; documented in CHANGELOG |
 | `exceljs` maintenance | advisories (Phase 1: `npm audit` reports a moderate `uuid` advisory, transitive, not reachable in our use) | isolated in `./excel`; swappable |
-| Alma rate limits with concurrency | 429 | retry with `Retry-After`; `mapConcurrent` limit |
+| Alma rate limits with concurrency | 429 | retry with `Retry-After`; `mapConcurrent` limit; on first error in-flight requests are aborted via the signal |
 | URL (tarball) dependencies not allowed by HSG IT | consumers cannot install | clarify early (§10.5); fallback npm publish |
 | Tarball altered after release | consumers get different code | lockfile integrity hash; immutable releases; attestation (§10.3) |
 
