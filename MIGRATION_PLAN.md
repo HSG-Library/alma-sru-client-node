@@ -1,6 +1,6 @@
 # Migration Plan: alma-sru-client (Java) → TypeScript
 
-**Status (2026-11-23): Phases 0–5 done and committed; next: Phase 6 (Node-only helpers).** *Update this line in every phase commit.* Each finished phase heading carries a results / deviations note; read those before starting the next phase.
+**Status (2026-11-23): Phases 0–5 done and committed; next: Phase 6 (Node-only helpers). `npm run check` green: 181 tests (1 live test skipped), line coverage 98.5 %.** *Update this line in every phase commit.* Each finished phase heading carries a results / deviations note; read those before starting the next phase.
 
 Source: `../alma-sru-client` (Java 17, Maven, latest tag `0.3.0`, last commit 2024-06-25)
 Target: this directory (`alma-sru-client-ts`)
@@ -109,14 +109,16 @@ alma-sru-client-ts/
 │  ├─ query/                  # relation, sort, bool-op, sru-index, clause, cql, sru-query-builder
 │  ├─ marc/                   # marc-record, data-field, sub-field, control-field, leader, parse, serialize
 │  ├─ sru/                    # params, url (buildSearchUrl, buildExplainUrl), response (parseSearchResponse), errors
-│  ├─ client/                 # http (fetch, timeout, retry, signal), sru-client (builders)
+│  ├─ client/                 # http (fetch, timeout, retry, signal), sru-client (SruClientBuilder, SruQueryClient)
 │  ├─ util/                   # logger, xml (central parser config), concurrency (mapConcurrent, Phase 4)
 │  ├─ generated/idx.ts        # entry "./idx"     HSG default index list (committed)
 │  ├─ node/                   # entry "./node"    Node-only: xml-output (fs)
 │  ├─ excel/                  # entry "./excel"   Node-only: excel helpers + script helpers (U16)
-│  └─ generator/              # bin               Node-only: explain parsing, codegen, cli
+│  └─ generator/              # bin               Node-only: explain (parse), codegen (generateIdxSource), run (main), cli (shell); not exported from "."
 ├─ test/
 │  ├─ fixtures/ (sru-responses, xlsx, explain, use-cases)
+│  ├─ helpers/                # fixtures, fake-fetch (fake server incl. 10000 cap), logger capture, test indexes
+│  ├─ live/                   # tests against real Alma, only with ALMA_SRU_LIVE=1
 │  ├─ consumer/               # tarball install check (nodenext)
 │  └─ **/*.test.ts
 └─ .github/workflows/ ci.yml  release.yml  (optional) regenerate-idx.yml
@@ -259,7 +261,7 @@ Results: `npm run check` and `npm run build` green. Verified: the Biome rules `s
       "test:consumers": "npm run build && node test/consumer/run.ts",
       "check": "npm run typecheck && npm run lint && npm test",
       "build": "tsc -p tsconfig.build.json",
-      "gen:idx": "node src/generator/cli.ts --url https://slsp-hsg.alma.exlibrisgroup.com/view/sru/41SLSP_HSG --out src/generated/idx.ts"
+      "gen:idx": "node src/generator/cli.ts --url https://slsp-hsg.alma.exlibrisgroup.com/view/sru/41SLSP_HSG --out src/generated/idx.ts --import-from ../query/sru-index.ts"
     },
     "dependencies": { "fast-xml-parser": "^5", "exceljs": "^4" },
     "devDependencies": { "typescript": "^7", "@types/node": "^26", "@biomejs/biome": "^2" }
@@ -332,7 +334,7 @@ Layer 2 (fetch client):
 
 ### Phase 5: Index generator (~1 day) — **done 2026-11-23**
 
-Results: 181 tests (180 green, 1 live test skipped); `npm run check` and `npm run build` green; `dist/generator/cli.js` runs. **Name parity re-derived independently:** the real Java regex logic (`java.util.regex` via a throw-away `java Derive.java` over the 452 names of the explain fixture) gives a list byte-identical to `expected-index-names.txt`; no duplicates, `interface` is the only reserved word. The committed `src/generated/idx.ts` was generated live from HSG (`npm run gen:idx`, 452 indexes) and is identical to the output for the fixture except for the header's source; all 9 indexes C1 uses exist (`creator`, `localField_990`, `mainPubDate`, `mmsId`, `mmsMaterialType`, `otherSystemNumber`, `otherSystemNumberActive_035`, `subjects`, `title`). Deviations / decisions: (1) `gen:idx` got `--import-from ../query/sru-index.ts` (the generated file lives inside the package; the default for consumers stays `alma-sru-client`). (2) The CLI logic is in `src/generator/run.ts` (`main(argv, io)` returns the exit code, testable); `cli.ts` is a 6-line shell. Progress/log output goes to stderr so that stdout carries only code when `--out` is missing. Exit codes: 0 ok, 1 runtime error (also: no indexes found), 2 usage. (3) Generator functions (`parseExplainResponse`, `generateIdxSource`, `deriveIdentifiers`) are **not** exported from the main entry (`src/generator` is a Node-only dir); tests import them directly. (4) Beyond the Java rule: names that are still no valid identifier are sanitized (`[^A-Za-z0-9_$]` → `_`, leading digit → `_` prefix), and an export name that is reserved, taken, or `defineIndex`/`Idx` gets trailing `_` until unique (the `Idx` key stays). None of this triggers for HSG. (5) `parseExplainResponse` collects every `index` element at any depth (Java `getElementsByTagName`), `sortable` = `sort` attribute present, unknown relations are skipped, Java fallbacks `no-title` / `no-name` / `no-set`; a diagnostic response throws `SruDiagnosticError`, other XML an `Error`. (6) Header `source:` is the URL or the `--from` path as given. (7) Not done on purpose: a test that the committed `idx.ts` equals the fixture output (it would fail after a legitimate regeneration); the "contains all consumer-used indexes" DoD item is covered by a smoke test of the used keys in `test/generator/cli.test.ts` and will be extended in Phase 7.
+Results: 181 tests (180 green, 1 live test skipped), line coverage 98.5 % overall (`npm run test:coverage`); `npm run check` and `npm run build` green; `dist/generator/cli.js` runs. **Name parity re-derived independently:** the real Java regex logic (`java.util.regex` via a throw-away `java Derive.java` over the 452 names of the explain fixture) gives a list byte-identical to `expected-index-names.txt`; no duplicates, `interface` is the only reserved word. The committed `src/generated/idx.ts` was generated live from HSG (`npm run gen:idx`, 452 indexes) and is identical to the output for the fixture except for the header's source; all 9 indexes C1 uses exist (`creator`, `localField_990`, `mainPubDate`, `mmsId`, `mmsMaterialType`, `otherSystemNumber`, `otherSystemNumberActive_035`, `subjects`, `title`). Deviations / decisions: (1) `gen:idx` got `--import-from ../query/sru-index.ts` (the generated file lives inside the package; the default for consumers stays `alma-sru-client`). (2) The CLI logic is in `src/generator/run.ts` (`main(argv, io)` returns the exit code, testable); `cli.ts` is a 6-line shell. Progress/log output goes to stderr so that stdout carries only code when `--out` is missing. Exit codes: 0 ok, 1 runtime error (also: no indexes found), 2 usage. (3) Generator functions (`parseExplainResponse`, `generateIdxSource`, `deriveIdentifiers`) are **not** exported from the main entry (`src/generator` is a Node-only dir); tests import them directly. (4) Beyond the Java rule: names that are still no valid identifier are sanitized (`[^A-Za-z0-9_$]` → `_`, leading digit → `_` prefix), and an export name that is reserved, taken, or `defineIndex`/`Idx` gets trailing `_` until unique (the `Idx` key stays). None of this triggers for HSG. (5) `parseExplainResponse` collects every `index` element at any depth (Java `getElementsByTagName`), `sortable` = `sort` attribute present, unknown relations are skipped, Java fallbacks `no-title` / `no-name` / `no-set`; a diagnostic response throws `SruDiagnosticError`, other XML an `Error`. (6) Header `source:` is the URL or the `--from` path as given. (7) Not done on purpose: a test that the committed `idx.ts` equals the fixture output (it would fail after a legitimate regeneration); the "contains all consumer-used indexes" DoD item is covered by a smoke test of the used keys in `test/generator/cli.test.ts` and will be extended in Phase 7.
 
 - `explain.ts`: explain XML → `SruIndexMeta[]` (title, name, set, sortable, emptyTerm, relations; same fallbacks as Java).
 - `codegen.ts`: pure `generateIdxSource(metas, { source, importFrom })`:
@@ -417,8 +419,8 @@ Goal: prove every use case in §1 is served, without porting consumers.
 | `ExcelInputHelperTest` | 5 | `excel/excel-input.test.ts` | + missing cells, lowercase column |
 | `ExcelOutputHelperTest` | 2 | `excel/excel-output.test.ts` | + chain read-back |
 | `XmlOutputHelperTest` | 2 | `node/xml-output.test.ts` | naming per §12 B9; + grouped output |
-| (none) | – | `sru/*.test.ts` | URL building, response parsing, count-only, diagnostics |
-| (none) | – | `generator/*.test.ts` | explain, codegen snapshot, name parity |
+| (none) | – | `sru/*.test.ts`, `client/http.test.ts`, `client/integration.test.ts` (local `node:http`), `util/concurrency.test.ts`, `live/*.test.ts` | URL building, response parsing, count-only, diagnostics, retry/timeout/abort, `mapConcurrent`, live smoke |
+| (none) | – | `generator/*.test.ts` | explain, codegen snapshot, name parity (also against the real Java regex logic), CLI |
 | (none) | – | `use-cases/*.test.ts` | U1–U20, U25 |
 | (none) | – | `consumer/run.ts` | tarball install + nodenext typecheck |
 
@@ -545,13 +547,13 @@ If yes → publish to npm (`@hsg-library/alma-sru-client`, trusted publishing); 
 
 | # | Java behavior | Location | TS behavior |
 |---|---|---|---|
-| B1 | Generator crashes on index `interface` (Java keyword); build broken | `CodeGenerator` / JavaPoet | object keys allow reserved words; safe export names; generation decoupled from build |
+| B1 | Generator crashes on index `interface` (Java keyword); build broken | `CodeGenerator` / JavaPoet | object keys allow reserved words; safe export names; generation decoupled from build **Done (Phase 5).** |
 | B2 | Query URL-encoded in `SruQueryBuilder.build()` and again by `UrlBuilder.addParameter` → `%2520` on the wire. **Phase 0 live check: this is correct, not a bug.** Alma decodes the `query` parameter twice; single encoding breaks terms containing `%` (diagnostic) or `+` | `SruQueryBuilder.urlEncode`, `SruQueryClient.getSruUri` | `SruQuery.cql` stays raw (no encoding in the builder); `buildSearchUrl` encodes the query **twice** with `encodeURIComponent`; wire format identical to Java (test/fixtures/README.md §1) |
 | B3 | `maximumRecords(n > 50)` warns "Falling back to 50" but keeps `n` | `SruQueryClient.maximumRecords` | clamp to 0..50 (0 = count only) |
-| B4 | HTTP error → `Optional.empty()`; `getAllRecords` stops silently → truncated results | `SruHttpClient.call`, `getAllRecords` | throw `SruHttpError` |
-| B5 | SRU diagnostics ignored → looks like 0 hits | `SruQueryClient.extractRecords` | expose `diagnostics`; client throws `SruDiagnosticError`. Alma sends diagnostics with HTTP 200 and no `numberOfRecords`. Unbalanced-quote CQL gives 0 hits **without** diagnostic (cannot be detected, hence B8) |
-| B6 | `getAllRecords` always makes one extra empty-page request | `getAllRecords` | stop on `nextRecordPosition` / `numberOfRecords` |
-| B7 | `xml.getBytes()` uses platform default charset | `SruHttpClient`, `XmlHelper` | `fetch().text()` (UTF-8) |
+| B4 | HTTP error → `Optional.empty()`; `getAllRecords` stops silently → truncated results | `SruHttpClient.call`, `getAllRecords` | throw `SruHttpError` **Done (Phase 4).** |
+| B5 | SRU diagnostics ignored → looks like 0 hits | `SruQueryClient.extractRecords` | expose `diagnostics`; client throws `SruDiagnosticError`. Alma sends diagnostics with HTTP 200 and no `numberOfRecords`. Unbalanced-quote CQL gives 0 hits **without** diagnostic (cannot be detected, hence B8) **Done (Phase 4).** |
+| B6 | `getAllRecords` always makes one extra empty-page request | `getAllRecords` | stop on `nextRecordPosition` / `numberOfRecords` **Done (Phase 4).** |
+| B7 | `xml.getBytes()` uses platform default charset | `SruHttpClient`, `XmlHelper` | `fetch().text()` (UTF-8) **Done (Phase 4).** |
 | B8 | CQL term not escaped: `"` in value breaks query | `Clause.string` | escape `\` and `"` |
 | B9 | `saveEachRecord` ignores date prefix (`String.join` with one element) → `<mmsId>.xml`; odd fallback name | `XmlOutputHelper.saveEachRecord` | intentional `<mmsId>.xml`; sane fallback |
 | B10 | `build()` mutates builder state | `SruQueryBuilder.normalizeFirstClause` | pure `build()` |

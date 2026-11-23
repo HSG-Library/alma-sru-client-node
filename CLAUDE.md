@@ -32,6 +32,9 @@ TypeScript/Node port of the Java library in `../alma-sru-client`.
 
 - `npm run check`: typecheck + lint + tests. Must be green at the end of each phase.
 - `npm test`, `npm run build`, `npm run test:consumers`, `npm run gen:idx`.
+- `npm run gen:idx` needs network (live HSG explain) and is run by hand, never by build/test. Offline alternative: `node src/generator/cli.ts --from test/fixtures/explain/hsg-explain.xml --out <file>`.
+- Live tests (`test/live/`): `ALMA_SRU_LIVE=1 npm test`; skipped otherwise.
+- `src/generator/*` is Node-only and not exported from the main entry; tests import it directly.
 - Run a TS file directly: `node path/to/file.ts` (Node 26; `engines` ≥ 26).
 
 ## SRU endpoints (public, no auth)
