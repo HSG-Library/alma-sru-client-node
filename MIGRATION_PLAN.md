@@ -1,6 +1,6 @@
 # Migration Plan: alma-sru-client (Java) → TypeScript
 
-**Status (2026-11-24): Phases 0–8 done and committed; next: Phase 9 (CI and release). `npm run check` green: 236 tests (1 live test skipped), `test:consumers` green, line coverage 98.6 %.** *Update this line in every phase commit.* Each finished phase heading carries a results / deviations note; read those before starting the next phase.
+**Status (2026-11-24): Phases 0–9 done and committed (workflows not yet run on GitHub); next: Phase 10 (cut-over). `npm run check` green: 235 tests (1 live test skipped), `test:consumers` green, line coverage 98.6 %.** *Update this line in every phase commit.* Each finished phase heading carries a results / deviations note; read those before starting the next phase.
 
 Source: `../alma-sru-client` (Java 17, Maven, latest tag `0.3.0`, last commit 2024-06-25)
 Target: this directory (`alma-sru-client-ts`)
@@ -397,7 +397,9 @@ Results: `README.md`, `DEV.md`, `CHANGELOG.md` (1.0.0, unreleased) written; 236 
 - `DEV.md`: setup, commands, regenerate index, release, dependency updates, erasable-syntax rule, local co-development with `npm link` + `--conditions=source` (§10.2).
 - `CHANGELOG.md` `1.0.0` with "Changes vs Java version" (§12, incl. B15 `Leader` positions, + API renames, incl. `Idx.x()` → `Idx.x` with the porting regex).
 
-### Phase 9: CI and release (~0.5 day)
+### Phase 9: CI and release (~0.5 day) — **done 2026-11-24 (files only; not yet run on GitHub)**
+
+Results: `.github/workflows/ci.yml`, `release.yml`, `regenerate-idx.yml` and `.github/dependabot.yml` written; `actionlint` and Biome are clean, 235 tests green. Verified locally: the release steps "set version from tag → build → `npm pack`" give `alma-sru-client-1.2.3.tgz` with `dist/`, `src/`, LICENSE and README (package.json reverted afterwards). **Not verified (needs GitHub):** that the three workflows run, the attestation, `gh release create`, and `gh attestation verify`. Decisions / deviations: (1) All actions are pinned to **commit SHAs** (version in a comment; resolved via the GitHub API on 2026-11-24: checkout v7.0.1, setup-node v7.1.0, attest-build-provenance v4.2.2, create-pull-request v8.1.3); Dependabot keeps them current. (2) Node comes from `.node-version` (`node-version-file`), so there is one place to change it. (3) `release.yml` runs check **and** `test:consumers` on the tagged commit, rejects tags that are not `vX.Y.Z`, passes the tag through `env` (no expression injection), uses `--verify-tag --generate-notes`, and has a comment showing the one step that adds `npm publish`. (4) `regenerate-idx.yml` (the optional workflow) was written: weekly + manual; a PR from `GITHUB_TOKEN` does not start CI, noted in the file. (5) Removed the Phase 1 placeholder `export const VERSION = '0.0.0'` (it would have shipped wrong in every release) and its dummy `test/smoke/scaffold.test.ts`. **Manual repo steps for you:** enable immutable releases (§10.3, a GitHub setting); for `regenerate-idx.yml` allow "GitHub Actions to create and approve pull requests". Phase 10 adds the first real run (tag `v1.0.0`).
 
 - `ci.yml`: `npm ci`, `npm run check`, `npm run test:consumers` (builds `dist/` itself, so no separate build step). Node 26 only (single version, no matrix).
 - `release.yml`: on tag `v*.*.*`: check, build, set version from tag, `npm pack`, build provenance attestation, `gh release create "$TAG" alma-sru-client-*.tgz`. Structured so `npm publish` (trusted publishing) can be added as one step later. See §10.3.

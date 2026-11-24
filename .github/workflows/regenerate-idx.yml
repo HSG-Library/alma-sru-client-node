@@ -1,0 +1,43 @@
+name: Regenerate index list
+
+# Weekly: fetch the live HSG explain response and open a PR if src/generated/idx.ts changes.
+# Needs the repo setting "Allow GitHub Actions to create and approve pull requests".
+# PRs opened with GITHUB_TOKEN do not start CI; close and reopen the PR (or push to it) to run the checks.
+
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  regenerate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci
+      - run: npm run gen:idx
+      - name: Open PR if the index list changed
+        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
+        with:
+          branch: chore/regenerate-idx
+          add-paths: src/generated/idx.ts
+          commit-message: "feat(idx): regenerate HSG index list"
+          title: "feat(idx): regenerate HSG index list"
+          body: |
+            Regenerated `src/generated/idx.ts` from the live HSG explain response (`npm run gen:idx`).
+
+            Review the diff: an index added is a minor release; an index removed or renamed by Alma needs a CHANGELOG note (see DEV.md).
+          delete-branch: true

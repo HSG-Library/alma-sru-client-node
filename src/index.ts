@@ -1,5 +1,3 @@
-export const VERSION = '0.0.0';
-
 export type { FetchLike, HttpOptions } from './client/http.ts';
 export type { CallOptions, PagingOptions, SruClientOptions, SruPage } from './client/sru-client.ts';
 export { SruClientBuilder, SruQueryClient } from './client/sru-client.ts';

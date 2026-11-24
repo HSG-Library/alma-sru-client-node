@@ -1,0 +1,59 @@
+name: Release
+
+# Push a tag `vX.Y.Z` to publish a GitHub release with the tarball `alma-sru-client-X.Y.Z.tgz`.
+# Consumers depend on that tarball URL (no npm registry). To publish to npm later, add one step after
+# "Pack": `npm publish "alma-sru-client-${VERSION}.tgz" --provenance` (trusted publishing needs `id-token: write`,
+# which this job already has).
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write # create the release
+      id-token: write # build provenance attestation
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci
+      - name: Check
+        run: npm run check
+      - name: Set version from tag
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          case "$TAG" in
+            v[0-9]*.[0-9]*.[0-9]*) ;;
+            *) echo "Not a version tag: $TAG" >&2; exit 1 ;;
+          esac
+          echo "VERSION=${TAG#v}" >> "$GITHUB_ENV"
+          npm version "${TAG#v}" --no-git-tag-version
+      - name: Test consumers (builds dist/)
+        run: npm run test:consumers
+      - name: Pack
+        run: |
+          npm run build
+          npm pack --ignore-scripts
+          test -f "alma-sru-client-${VERSION}.tgz"
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: alma-sru-client-${{ env.VERSION }}.tgz
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release create "$TAG" "alma-sru-client-${VERSION}.tgz" --verify-tag --title "$TAG" --generate-notes
