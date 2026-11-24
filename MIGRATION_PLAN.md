@@ -1,6 +1,6 @@
 # Migration Plan: alma-sru-client (Java) → TypeScript
 
-**Status (2026-11-24): Phases 0–7 done and committed; next: Phase 8 (docs). `npm run check` green: 234 tests (1 live test skipped), `test:consumers` green, line coverage 98.6 %.** *Update this line in every phase commit.* Each finished phase heading carries a results / deviations note; read those before starting the next phase.
+**Status (2026-11-24): Phases 0–8 done and committed; next: Phase 9 (CI and release). `npm run check` green: 236 tests (1 live test skipped), `test:consumers` green, line coverage 98.6 %.** *Update this line in every phase commit.* Each finished phase heading carries a results / deviations note; read those before starting the next phase.
 
 Source: `../alma-sru-client` (Java 17, Maven, latest tag `0.3.0`, last commit 2024-06-25)
 Target: this directory (`alma-sru-client-ts`)
@@ -389,7 +389,9 @@ Goal: prove every use case in §1 is served, without porting consumers.
 3. Manual smoke (once): run one C1-style query flow against live Alma (IZ + NZ base, U17) and compare record counts with the Java version.
 - **Done when:** all U-tests green, install check green, manual smoke matches.
 
-### Phase 8: Docs (~0.5 day)
+### Phase 8: Docs (~0.5 day) — **done 2026-11-24**
+
+Results: `README.md`, `DEV.md`, `CHANGELOG.md` (1.0.0, unreleased) written; 236 tests green. **README examples compile (DoD):** `test/docs/readme.test.ts` extracts every ```` ```ts ```` block, type-checks each as a standalone module (strict, `nodenext`, `alma-sru-client` resolved to `src/` through the `source` export condition) and has a negative test proving the check catches errors; so every README example must be a complete module with its imports. The query-splitting recipe (owed from Phase 4) is in the README section "Result sets larger than 10 000 records" (recursive year-range bisection on `mainPubDate`, compiled by the test; its runtime behaviour against Alma was not run). Deviations: (1) `DEV.md` already describes the Phase 9 files (`release.yml`, Dependabot) as they are planned; they do not exist yet. (2) The CHANGELOG lists the fixture finding from Phase 6 (numeric cell with lost precision) and drops B-numbers only where the plan has none (write errors). (3) `.gitignore` got `test/docs/.generated/` (scratch dir of the README test, removed after each run).
 
 - `README.md`: all Java examples rewritten; sections for scripts (Node), entry points table, installing without npm registry (§10), generating an index for your institution, `customIndex`.
 - `DEV.md`: setup, commands, regenerate index, release, dependency updates, erasable-syntax rule, local co-development with `npm link` + `--conditions=source` (§10.2).
@@ -541,7 +543,7 @@ If yes → publish to npm (`@hsg-library/alma-sru-client`, trusted publishing); 
 - [ ] Test parity matrix fulfilled; coverage target met.
 - [x] `src/generated/idx.ts` committed; contains all consumer-used indexes; generator works with `--url` and `--from`.
 - [x] Tarball installs and type-checks under `nodenext`.
-- [ ] README examples compile.
+- [x] README examples compile.
 - [ ] Release `v1.0.0` tarball installable via URL; `npm link` workflow verified; attestation verifiable with `gh attestation verify`; immutable releases enabled.
 - [ ] Java repo tagged `java-final`; JitPack `0.3.0` still resolvable.
 

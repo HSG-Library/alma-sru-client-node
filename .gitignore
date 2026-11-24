@@ -4,3 +4,4 @@ dist/
 coverage/
 .DS_Store
 .claude/
+test/docs/.generated/
