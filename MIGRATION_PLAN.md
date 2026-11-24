@@ -1,6 +1,6 @@
 # Migration Plan: alma-sru-client (Java) → TypeScript
 
-**Status (2026-11-23): Phases 0–5 done and committed; next: Phase 6 (Node-only helpers). `npm run check` green: 181 tests (1 live test skipped), line coverage 98.5 %.** *Update this line in every phase commit.* Each finished phase heading carries a results / deviations note; read those before starting the next phase.
+**Status (2026-11-24): Phases 0–6 done and committed; next: Phase 7 (consumer coverage verification). `npm run check` green: 208 tests (1 live test skipped), line coverage 98.6 %.** *Update this line in every phase commit.* Each finished phase heading carries a results / deviations note; read those before starting the next phase.
 
 Source: `../alma-sru-client` (Java 17, Maven, latest tag `0.3.0`, last commit 2024-06-25)
 Target: this directory (`alma-sru-client-ts`)
@@ -361,7 +361,9 @@ Results: 181 tests (180 green, 1 live test skipped), line coverage 98.5 % overal
 - Other institutions / NZ: `npx alma-sru-generate --url <base> --out <file.ts>` in the consumer project, or `customIndex(set, name)`.
 - Versioning of index changes: index added → minor; index removed or renamed by Alma → minor with explicit CHANGELOG note (consumer code using it stops compiling; the change originates in Alma, not in the library).
 
-### Phase 6: Node-only helpers (~0.5 day)
+### Phase 6: Node-only helpers (~0.5 day) — **done 2026-11-24**
+
+Results: 208 tests green (`npm run check`, `npm run build`), line coverage 98.6 %. exceljs opens the hand-written `edge-cases.xlsx` and the real Java fixtures (shared strings). Deviations / findings: (1) **Java fixture `input-03.xlsx`: Java found 4713 IDs, TS finds 4714.** Cell `A3712` is stored as a number (`9.9104841424970547E+17`, digits already lost in Excel); Java read it as scientific-notation text, which fails `[0-9]+`, and dropped it silently. TS reads `cell.text` (`991048414249705500`), keeps it and warns (as planned). The test asserts 4714 + the warning. (2) `ExcelInputHelper` takes an optional `{ logger }` (default logger otherwise); column must match `[A-Za-z]{1,3}` (else `RangeError`). (3) `writeRows` / `writeRowsWithLead` / `writeResultsToExcel` return the file path (Java returned the `File`); `writeRows` accepts any `Iterable<readonly string[]>`. (4) `saveSingleFile` / `saveEachRecord` return the written path(s) and take `{ logger, pretty }`; write errors **throw** (Java logged and skipped; D12). Files start with an XML declaration; `saveEachRecord` replaces path separators / control characters in the 001 by `_`, a later record with the same 001 overwrites the earlier. (5) `getRecordByMmsId` imports `mmsId` from the generated HSG index (`src/generated/idx.ts`) and takes an optional `{ signal }`. (6) Test helper `test/helpers/tmp.ts` (`tempDir`, auto-removed). U10, U13, U14 and U16 are covered here by tests inside the Phase 6 test files; named `test/use-cases/` copies stay a Phase 7 item.
 
 `alma-sru-client/excel`:
 - `ExcelInputHelper(path)`: `loadColumn(col)`, `loadNumbersColumn(col)` (`/^[0-9]+$/`), `loadColumnWithFilter(col, pred)`; first sheet; column letters case-insensitive (`'a'` = `'A'`, used by C1).

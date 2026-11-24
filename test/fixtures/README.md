@@ -36,7 +36,7 @@ Sheet `Sheet 1` (columns A-D), row 1 is a header:
 | 7 | `abc-text` | `Text, not a number` | | |
 | 8 | (empty) | (empty) | (empty) | `tail…` |
 
-`Sheet 2` holds other data and must be ignored (first sheet only). Parts were checked to be well-formed XML; **opening it with exceljs is verified in Phase 6** (exceljs is not installed yet).
+`Sheet 2` holds other data and must be ignored (first sheet only). Parts were checked to be well-formed XML; exceljs opens it (verified in Phase 6; `test/excel/excel-input.test.ts`).
 
 ## Live checks (2026-11-23)
 
