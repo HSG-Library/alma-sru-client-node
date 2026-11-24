@@ -1,6 +1,6 @@
 # Migration Plan: alma-sru-client (Java) → TypeScript
 
-**Status (2026-11-24): Phases 0–6 done and committed; next: Phase 7 (consumer coverage verification). `npm run check` green: 208 tests (1 live test skipped), line coverage 98.6 %.** *Update this line in every phase commit.* Each finished phase heading carries a results / deviations note; read those before starting the next phase.
+**Status (2026-11-24): Phases 0–7 done and committed; next: Phase 8 (docs). `npm run check` green: 234 tests (1 live test skipped), `test:consumers` green, line coverage 98.6 %.** *Update this line in every phase commit.* Each finished phase heading carries a results / deviations note; read those before starting the next phase.
 
 Source: `../alma-sru-client` (Java 17, Maven, latest tag `0.3.0`, last commit 2024-06-25)
 Target: this directory (`alma-sru-client-ts`)
@@ -378,7 +378,9 @@ Results: 208 tests green (`npm run check`, `npm run build`), line coverage 98.6 
 
 Tests (run the input tests against the real Java `xlsx/input-0x.xlsx` as well as the hand-written, inline-string-only `edge-cases.xlsx`; real exports use `sharedStrings`; first thing in Phase 6: confirm exceljs opens `edge-cases.xlsx`): port `ExcelInputHelperTest` (5), `ExcelOutputHelperTest` (2), `XmlOutputHelperTest` (2); new: missing cells keep alignment of two columns (U13), lowercase column, header row present, write → read chain (U14: output column B readable as next input), grouped XML output written twice and re-parsed (U10).
 
-### Phase 7: Consumer coverage verification (~0.5 day)
+### Phase 7: Consumer coverage verification (~0.5 day) — **done 2026-11-24**
+
+Results: 234 tests green (`npm run check`), `npm run test:consumers` green. **Use-case tests:** `test/use-cases/u01-u04-fetching`, `u05-u08-reading`, `u09-u11-editing-output`, `u12-u14-u16-excel`, `u15-map-concurrent` (Phase 4), `u17-u20-u25-config`; every test name starts with its use-case ID (U1–U20, U25), the C1 snippet it mirrors is named in a comment. **Install check (U27):** `test/consumer/run.ts` (+ `smoke.ts`) packs the library, installs the tarball plus `typescript` / `@types/node` (versions from our `devDependencies`) into a temp project, type-checks `smoke.ts` under `nodenext` (strict, `skipLibCheck: false`), runs it with node and calls `alma-sru-generate --help`; all four entry points (`.`, `./idx`, `./node`, `./excel`) resolve. It needs network for `npm install` and is not part of `npm test`. **Manual live smoke (once, 2026-11-24):** C1 `BasicQueryWithXMLResult` query (`mainPubDate` 1790–1800, `mmsMaterialType` BK): IZ 4547 hits, `getAllRecords` iterated 4547, equal to a raw `curl` with Java-style double encoding; NZ 95938 hits (also equal to `curl`; `getAllRecords` would throw `SruPagingLimitError` there, by design); `FindRootRecords`-style flow IZ record → 035 NZ-ID → NZ query on `other_system_number_active_035 OR mms_id` returns that record; `100%` title query works (1611 hits). **Deviation: the comparison with the Java version's counts was not done** (the Java build is broken, B1, and its repo is read-only); the independent `curl` counts replace it. Decisions: the U-tests use the real generated `Idx` (not the test indexes), so they also guard the committed index list.
 
 Goal: prove every use case in §1 is served, without porting consumers.
 
@@ -535,10 +537,10 @@ If yes → publish to npm (`@hsg-library/alma-sru-client`, trusted publishing); 
 ## 11. Definition of done
 
 - [ ] All phases complete; `check`, `build`, `test:consumers` green in CI.
-- [ ] Every use case U1–U20, U25 covered by API and a named test in `test/use-cases/`; U27 by `test:consumers`.
+- [x] Every use case U1–U20, U25 covered by API and a named test in `test/use-cases/`; U27 by `test:consumers`.
 - [ ] Test parity matrix fulfilled; coverage target met.
-- [ ] `src/generated/idx.ts` committed; contains all consumer-used indexes; generator works with `--url` and `--from`.
-- [ ] Tarball installs and type-checks under `nodenext`.
+- [x] `src/generated/idx.ts` committed; contains all consumer-used indexes; generator works with `--url` and `--from`.
+- [x] Tarball installs and type-checks under `nodenext`.
 - [ ] README examples compile.
 - [ ] Release `v1.0.0` tarball installable via URL; `npm link` workflow verified; attestation verifiable with `gh attestation verify`; immutable releases enabled.
 - [ ] Java repo tagged `java-final`; JitPack `0.3.0` still resolvable.
