@@ -57,16 +57,16 @@ Versioning of index changes: an index added is a minor release; an index removed
 
 ```sh
 # in the consumer project (e.g. sru-scripts)
-npm link ../alma-sru-client-ts                 # lives only in node_modules
+npm link ../alma-sru-client-node                 # lives only in node_modules
 node --conditions=source scripts/foo.ts        # runs the library's src/*.ts directly, no build
 
 # without --conditions=source, and for the alma-sru-generate command, build the library first
-(cd ../alma-sru-client-ts && npm run build)    # dist/ is not committed, and there is no prepare script
+(cd ../alma-sru-client-node && npm run build)    # dist/ is not committed, and there is no prepare script
 
 npm ci                                         # back to the committed release
 ```
 
-Never commit a `file:` dependency or the link in a consumer; check `git diff package.json package-lock.json` after linking. Suggested consumer scripts: `"lib:link": "npm link ../alma-sru-client-ts"`, `"lib:unlink": "npm ci"`.
+Never commit a `file:` dependency or the link in a consumer; check `git diff package.json package-lock.json` after linking. Suggested consumer scripts: `"lib:link": "npm link ../alma-sru-client-node"`, `"lib:unlink": "npm ci"`.
 
 ## Release
 
@@ -77,7 +77,7 @@ Consumers install a GitHub release tarball (no npm registry).
 3. The release workflow (`.github/workflows/release.yml`) checks, builds, sets the version from the tag, runs `npm pack`, attests the tarball (build provenance) and creates the GitHub release with `alma-sru-client-1.2.3.tgz`.
 4. Consumers change the version in the URL of their dependency, run `npm i` and commit `package.json` and the lockfile.
 
-Verify a download: `gh attestation verify alma-sru-client-1.2.3.tgz --repo HSG-Library/alma-sru-client`.
+Verify a download: `gh attestation verify alma-sru-client-1.2.3.tgz --repo HSG-Library/alma-sru-client-node`.
 
 Every manual pack is preceded by `npm run build`: `npm pack` must never produce a tarball without `dist/` (there is no `prepare` script because `ignore-scripts=true`).
 

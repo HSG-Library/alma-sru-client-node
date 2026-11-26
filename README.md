@@ -20,7 +20,7 @@ It is the TypeScript port of the Java library `alma-sru-client` (see [CHANGELOG.
 There is no npm registry release. Install the release tarball (the lockfile pins its integrity hash):
 
 ```sh
-npm install https://github.com/HSG-Library/alma-sru-client/releases/download/v1.0.0/alma-sru-client-1.0.0.tgz
+npm install https://github.com/HSG-Library/alma-sru-client-node/releases/download/v1.0.0/alma-sru-client-1.0.0.tgz
 ```
 
 Local development together with a consumer project: see [DEV.md](DEV.md) (`npm link`).

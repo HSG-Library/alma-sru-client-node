@@ -3,7 +3,7 @@
 **Status (2026-11-24): Phases 0–9 done and committed (workflows not yet run on GitHub); next: Phase 10 (cut-over). `npm run check` green: 235 tests (1 live test skipped), `test:consumers` green, line coverage 98.6 %.** *Update this line in every phase commit.* Each finished phase heading carries a results / deviations note; read those before starting the next phase.
 
 Source: `../alma-sru-client` (Java 17, Maven, latest tag `0.3.0`, last commit 2024-06-25)
-Target: this directory (`alma-sru-client-ts`)
+Target: this directory (`alma-sru-client-node`)
 Status of source: **build currently broken**. The index generator fails on Alma index `interface` (Java keyword):
 `exec-maven-plugin:3.3.0:java (generate) ... not a valid name: interface`
 
@@ -98,7 +98,7 @@ Decided:
 ## 3. Package structure and entry points
 
 ```
-alma-sru-client-ts/
+alma-sru-client-node/
 ├─ package.json
 ├─ tsconfig.json              # typecheck all (noEmit)
 ├─ tsconfig.build.json        # emit dist/ (src only)
@@ -214,7 +214,7 @@ Each phase ends green: `npm run check` (typecheck + lint + tests).
 
 ### Phase 0: Baseline capture (~0.5 day) — **done 2026-11-23**
 
-Results and live-check evidence: `test/fixtures/README.md`. **Findings that changed the plan** (already applied below): Alma decodes the query twice (B2 reversed, double encoding is right; proven for `%`, assumed for `+`); hard paging cap of 10000 by absolute offset (cap is certain, `SruPagingLimitError` is unconditional); `maximumRecords=0` still returns `nextRecordPosition=1`; unbalanced quotes give 0 hits without a diagnostic. Step 6 (tag Java repo `java-final`) is **not done**: it needs changes in the read-only Java repo; moved to Phase 10.
+Results and live-check evidence: `test/fixtures/README.md`. **Findings that changed the plan** (already applied below): Alma decodes the query twice (B2 reversed, double encoding is right; proven for `%`, assumed for `+`); hard paging cap of 10000 by absolute offset (cap is certain, `SruPagingLimitError` is unconditional); `maximumRecords=0` still returns `nextRecordPosition=1`; unbalanced quotes give 0 hits without a diagnostic. Step 6 (tag Java repo `java-final`) is **not done** and dropped (see Phase 10: the Java repo is archived, not replaced).
 
 1. Capture explain response: `curl '<HSG base>?operation=explain&version=1.2' > test/fixtures/explain/hsg-explain.xml`.
 2. Copy Java fixtures (`sru-responses/*`, `xlsx/*`) to `test/fixtures/`.
@@ -231,7 +231,7 @@ Results and live-check evidence: `test/fixtures/README.md`. **Findings that chan
    - single- vs double-encoded query (§12 B2) with `"`, `/`, `&`, umlauts, `%`, `+`, spaces as `+` vs `%20` → **double encoding is required**
    - `maximumRecords=0` response shape
    - deep paging: does Alma cap `startRecord` / total retrievable records for large sets (U4)? → **cap found: `startRecord + maximumRecords - 1 <= 10000`** (absolute offset; diagnostic `200835` "The results are limited to the first 10000 records", HTTP 200). Phase 4 enforces it (throw, see below) and the README documents a query-splitting recipe (e.g. by `mainPubDate` ranges).
-6. Optional: tag Java repo `java-final` after fixing the generator so the last Java state is buildable. **Skipped** (read-only Java repo), see Phase 10.
+6. Optional: tag Java repo `java-final` after fixing the generator so the last Java state is buildable. **Dropped**: the Java repo is archived as is, see Phase 10.
 
 ### Phase 1: Scaffold (~0.5 day) — **done 2026-11-23**
 
@@ -409,9 +409,11 @@ Results: `.github/workflows/ci.yml`, `release.yml`, `regenerate-idx.yml` and `.g
 
 ### Phase 10: Cut-over (~0.25 day)
 
-- Replace contents of `HSG-Library/alma-sru-client` via branch + PR (history kept); tag last Java commit `java-final` (optionally after fixing the generator so that state builds; Phase 0 step 6 was skipped because the Java repo is read-only until here); JitPack `0.3.0` remains for Java consumers (C1 keeps working until migrated).
-- README notice for Java users.
-- Tag `v1.0.0`.
+**Changed 2026-11-26** (was: replace the contents of the Java repo `HSG-Library/alma-sru-client` via PR, tag `java-final`): the TS library gets its **own repo `HSG-Library/alma-sru-client-node`**, the Java repo is archived. Reasons: JitPack coordinates come from the repo name, so the Java repo must keep its name (C1 uses `0.3.0`); mixed Java/TS tags would make JitPack try to build `v1.0.0` as Java; separate repo settings (immutable releases, Dependabot, CI). The Java repo was purely internal (no external traffic), so nothing is lost by not replacing it. `java-final` is no longer needed (Phase 0 step 6 dropped); the Java repo is changed only by a README notice.
+
+- Create `HSG-Library/alma-sru-client-node` and push this repository (own history). Repo settings: immutable releases, allow Actions to create pull requests (for `regenerate-idx.yml`).
+- Java repo: README notice pointing to the new repo, then archive it. Tags and releases stay, JitPack `0.3.0` remains resolvable for C1 until it is migrated.
+- Tag `v1.0.0` (first run of `release.yml`; verify the tarball URL, `npm install` of it, and `gh attestation verify`).
 
 ---
 
@@ -495,7 +497,7 @@ Order: 0 → 1 → {2, 3} → 4 → {5, 6} → 7 → {8, 9} → 10.
 
 | Way | Spec in consumer `package.json` | Use |
 |---|---|---|
-| **Release tarball (decided, primary)** | `"alma-sru-client": "https://github.com/HSG-Library/alma-sru-client/releases/download/v1.0.0/alma-sru-client-1.0.0.tgz"` | committed spec for C1; `npm ci` works anywhere (anonymous HTTPS, lockfile pins sha512 integrity) |
+| **Release tarball (decided, primary)** | `"alma-sru-client": "https://github.com/HSG-Library/alma-sru-client-node/releases/download/v1.0.0/alma-sru-client-1.0.0.tgz"` | committed spec for C1; `npm ci` works anywhere (anonymous HTTPS, lockfile pins sha512 integrity) |
 | Git tag | not supported | no `prepare` script (§5 Phase 1, `ignore-scripts`), `dist/` is not committed; use the tarball |
 | `npm link` | not in `package.json` | local co-development of library + consumer (§10.2) |
 | npm registry | later, one workflow step (trusted publishing) | if a policy requires registry-only dependencies |
@@ -509,18 +511,18 @@ Rules:
 
 ```sh
 # in consumer (e.g. sru-scripts)
-npm link ../alma-sru-client-ts                 # temporary, lives only in node_modules
+npm link ../alma-sru-client-node                 # temporary, lives only in node_modules
 node --conditions=source scripts/foo.ts         # use library src/*.ts directly, no build (verified in Phase 1)
 # without --conditions=source, and for the alma-sru-generate bin: run `npm run build` in the library first (dist/ is not committed, no prepare script)
 npm ci                                          # back to the committed release
 ```
-Suggested consumer scripts: `"lib:link": "npm link ../alma-sru-client-ts"`, `"lib:unlink": "npm ci"`. Check `git diff package.json package-lock.json` after linking so the link is never committed.
+Suggested consumer scripts: `"lib:link": "npm link ../alma-sru-client-node"`, `"lib:unlink": "npm ci"`. Check `git diff package.json package-lock.json` after linking so the link is never committed.
 Release flow when the library changes: develop with link → tag library `vX.Y.Z` → bump URL in consumer → `npm i` → commit.
 
 ### 10.3 Release hardening (Phase 9)
 
 - Enable **immutable releases** in the GitHub repo settings (assets and tags cannot be changed after publishing).
-- `release.yml` adds a **build provenance attestation** for the tarball (`actions/attest-build-provenance`, permissions `id-token: write`, `attestations: write`). Consumers can verify: `gh attestation verify alma-sru-client-X.Y.Z.tgz --repo HSG-Library/alma-sru-client`.
+- `release.yml` adds a **build provenance attestation** for the tarball (`actions/attest-build-provenance`, permissions `id-token: write`, `attestations: write`). Consumers can verify: `gh attestation verify alma-sru-client-X.Y.Z.tgz --repo HSG-Library/alma-sru-client-node`.
 - Tarball URLs are HTTPS only.
 
 ### 10.4 Package manager and supply chain
@@ -547,7 +549,7 @@ If yes → publish to npm (`@hsg-library/alma-sru-client`, trusted publishing); 
 - [x] Tarball installs and type-checks under `nodenext`.
 - [x] README examples compile.
 - [ ] Release `v1.0.0` tarball installable via URL; `npm link` workflow verified; attestation verifiable with `gh attestation verify`; immutable releases enabled.
-- [ ] Java repo tagged `java-final`; JitPack `0.3.0` still resolvable.
+- [ ] Java repo has a README notice and is archived; JitPack `0.3.0` still resolvable.
 
 ---
 
