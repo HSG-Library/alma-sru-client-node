@@ -133,6 +133,7 @@ export const mmsTagSuppressedExternalSearch = defineIndex({ title: 'Tag Suppress
 export const mmsTagSuppressedMetadoor = defineIndex({ title: 'Tag Suppressed From MetaDoor', name: 'mms_tagSuppressedMetadoor', set: 'alma', sortable: false, emptyTerm: true, relations: ['==', '<>', '=', 'all'] });
 export const mmsTagSyncExternalCatalog = defineIndex({ title: 'Tag Sync External Catalog', name: 'mms_tagSyncExternalCatalog', set: 'alma', sortable: false, emptyTerm: true, relations: ['==', '<>', '=', 'all'] });
 export const mmsTagSyncNationalCatalog = defineIndex({ title: 'Tag Sync External Catalog', name: 'mms_tagSyncNationalCatalog', set: 'alma', sortable: false, emptyTerm: true, relations: ['==', '<>', '=', 'all'] });
+export const mmsTagSyncSkyriver = defineIndex({ title: 'Tag Sync SkyRiver', name: 'mms_tagSyncSkyriver', set: 'alma', sortable: false, emptyTerm: true, relations: ['==', '<>', '=', 'all'] });
 export const nalCallNumber = defineIndex({ title: 'NAL Call Number', name: 'nal_call_number', set: 'alma', sortable: false, emptyTerm: true, relations: ['all', '=', '=='] });
 export const name = defineIndex({ title: 'Names', name: 'name', set: 'alma', sortable: false, emptyTerm: true, relations: ['all', '=', '=='] });
 export const nationalBibliographyNumber = defineIndex({ title: 'National Bibliography Number', name: 'national_bibliography_number', set: 'alma', sortable: false, emptyTerm: true, relations: ['all', '='] });
@@ -587,6 +588,7 @@ export const Idx = {
   mmsTagSuppressedMetadoor,
   mmsTagSyncExternalCatalog,
   mmsTagSyncNationalCatalog,
+  mmsTagSyncSkyriver,
   nalCallNumber,
   name,
   nationalBibliographyNumber,
