@@ -1,6 +1,6 @@
 # Migration Plan: alma-sru-client (Java) → TypeScript
 
-**Status (2026-11-24): Phases 0–9 done and committed (workflows not yet run on GitHub); next: Phase 10 (cut-over). `npm run check` green: 235 tests (1 live test skipped), `test:consumers` green, line coverage 98.6 %.** *Update this line in every phase commit.* Each finished phase heading carries a results / deviations note; read those before starting the next phase.
+**Status (2026-12-17): Phases 0–9 done; Phase 10 (cut-over) in progress: repo `HSG-Library/alma-sru-client-node` is live (CI, Dependabot and `regenerate-idx` have run on GitHub), Java repo is archived; only the `v1.0.0` tag and its verification are open. `npm run check` green: 234 tests passed (1 live test skipped), `test:consumers` green, line coverage 98.6 % (as of 2026-11-24).** *Update this line in every phase commit.* Each finished phase heading carries a results / deviations note; read those before starting the next phase.
 
 Source: `../alma-sru-client` (Java 17, Maven, latest tag `0.3.0`, last commit 2024-06-25)
 Target: this directory (`alma-sru-client-node`)
@@ -415,6 +415,8 @@ Results: `.github/workflows/ci.yml`, `release.yml`, `regenerate-idx.yml` and `.g
 - Java repo: README notice pointing to the new repo, then archive it. Tags and releases stay, JitPack `0.3.0` remains resolvable for C1 until it is migrated.
 - Tag `v1.0.0` (first run of `release.yml`; verify the tarball URL, `npm install` of it, and `gh attestation verify`).
 
+**Progress 2026-12-17:** The repo `HSG-Library/alma-sru-client-node` exists and is pushed; immutable releases are enabled; `ci.yml`, `regenerate-idx.yml` and Dependabot have run successfully on GitHub (`release.yml` has not run yet). The Java repo got its README notice and is archived. Dependabot PRs and the first `regenerate-idx` PR (new index `mmsTagSyncSkyriver`) are merged; Dependabot groups minor/patch updates per ecosystem. **Open:** tag `v1.0.0` and verify the release (tarball URL, `npm install` of it, `gh attestation verify`).
+
 ---
 
 ## 6. Test parity matrix
@@ -549,7 +551,7 @@ If yes → publish to npm (`@hsg-library/alma-sru-client`, trusted publishing); 
 - [x] Tarball installs and type-checks under `nodenext`.
 - [x] README examples compile.
 - [ ] Release `v1.0.0` tarball installable via URL; `npm link` workflow verified; attestation verifiable with `gh attestation verify`; immutable releases enabled.
-- [ ] Java repo has a README notice and is archived; JitPack `0.3.0` still resolvable.
+- [x] Java repo has a README notice and is archived (2026-12-17); JitPack `0.3.0` still resolvable (not re-checked).
 
 ---
 

@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.0.0 (unreleased)
+## 1.0.0 (2026-12-17)
 
 TypeScript port of the Java library `alma-sru-client` (last Java release `0.3.0`, which stays available on JitPack). Node ≥ 26, ESM only; browsers and rxjs are out of scope.
 
