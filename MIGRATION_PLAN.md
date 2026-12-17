@@ -1,6 +1,6 @@
 # Migration Plan: alma-sru-client (Java) → TypeScript
 
-**Status (2026-12-17): Phases 0–9 done; Phase 10 (cut-over) in progress: repo `HSG-Library/alma-sru-client-node` is live (CI, Dependabot and `regenerate-idx` have run on GitHub), Java repo is archived; only the `v1.0.0` tag and its verification are open. `npm run check` green: 234 tests passed (1 live test skipped), `test:consumers` green, line coverage 98.6 % (as of 2026-11-24).** *Update this line in every phase commit.* Each finished phase heading carries a results / deviations note; read those before starting the next phase.
+**Status (2026-12-17): Phases 0–10 done; `v1.0.0` released (immutable, attested) from `HSG-Library/alma-sru-client-node`; Java repo archived. `npm run check` green: 234 tests passed (1 live test skipped), `test:consumers` green, line coverage 98.6 % (as of 2026-11-24).** *Update this line in every phase commit.* Each finished phase heading carries a results / deviations note; read those before starting the next phase.
 
 Source: `../alma-sru-client` (Java 17, Maven, latest tag `0.3.0`, last commit 2024-06-25)
 Target: this directory (`alma-sru-client-node`)
@@ -415,7 +415,7 @@ Results: `.github/workflows/ci.yml`, `release.yml`, `regenerate-idx.yml` and `.g
 - Java repo: README notice pointing to the new repo, then archive it. Tags and releases stay, JitPack `0.3.0` remains resolvable for C1 until it is migrated.
 - Tag `v1.0.0` (first run of `release.yml`; verify the tarball URL, `npm install` of it, and `gh attestation verify`).
 
-**Progress 2026-12-17:** The repo `HSG-Library/alma-sru-client-node` exists and is pushed; immutable releases are enabled; `ci.yml`, `regenerate-idx.yml` and Dependabot have run successfully on GitHub (`release.yml` has not run yet). The Java repo got its README notice and is archived. Dependabot PRs and the first `regenerate-idx` PR (new index `mmsTagSyncSkyriver`) are merged; Dependabot groups minor/patch updates per ecosystem. **Open:** tag `v1.0.0` and verify the release (tarball URL, `npm install` of it, `gh attestation verify`).
+**Progress 2026-12-17:** The repo `HSG-Library/alma-sru-client-node` exists and is pushed; immutable releases are enabled; `ci.yml`, `regenerate-idx.yml` and Dependabot have run successfully on GitHub (`release.yml` has not run yet). The Java repo got its README notice and is archived. Dependabot PRs and the first `regenerate-idx` PR (new index `mmsTagSyncSkyriver`) are merged; Dependabot groups minor/patch updates per ecosystem. **`v1.0.0` released 2026-12-17:** `release.yml` ran green; the release is immutable; `gh attestation verify` and `gh release verify-asset` succeed for `alma-sru-client-1.0.0.tgz`; installing the tarball in an empty project works and `alma-sru-client` and `alma-sru-client/idx` import (`Idx.mmsTagSyncSkyriver` present). Not verified: the `npm link` workflow.
 
 ---
 
@@ -544,13 +544,13 @@ If yes → publish to npm (`@hsg-library/alma-sru-client`, trusted publishing); 
 
 ## 11. Definition of done
 
-- [ ] All phases complete; `check`, `build`, `test:consumers` green in CI.
+- [x] All phases complete; `check`, `build`, `test:consumers` green in CI.
 - [x] Every use case U1–U20, U25 covered by API and a named test in `test/use-cases/`; U27 by `test:consumers`.
 - [ ] Test parity matrix fulfilled; coverage target met.
 - [x] `src/generated/idx.ts` committed; contains all consumer-used indexes; generator works with `--url` and `--from`.
 - [x] Tarball installs and type-checks under `nodenext`.
 - [x] README examples compile.
-- [ ] Release `v1.0.0` tarball installable via URL; `npm link` workflow verified; attestation verifiable with `gh attestation verify`; immutable releases enabled.
+- [ ] Release `v1.0.0` tarball installable via URL (done); `npm link` workflow verified (still open); attestation verifiable with `gh attestation verify`; immutable releases enabled.
 - [x] Java repo has a README notice and is archived (2026-12-17); JitPack `0.3.0` still resolvable (not re-checked).
 
 ---
